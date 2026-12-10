@@ -179,6 +179,7 @@ export default function App() {
         </a>
         <nav className="nav" aria-label="Main">
           <a href="#dashboard">Dashboard</a>
+          <a href="#claim">Claim or recover</a>
           <a href="#create">Create campaign</a>
           <a href="#how">How it works</a>
         </nav>
@@ -295,6 +296,8 @@ export default function App() {
 
         <Dashboard wallet={wallet} wrongNetwork={wrongNetwork} />
 
+        <ClaimRecover wallet={wallet} wrongNetwork={wrongNetwork} />
+
         <CreateCampaign wallet={wallet} wrongNetwork={wrongNetwork} />
 
         <section id="how" className="how">
@@ -390,9 +393,8 @@ function Dashboard({
       setClaimPending(false);
       setClaimMessage(
         "Nothing was claimed. This dashboard is demo data, so there is no " +
-          "real vesting UTxO for your wallet to claim from yet. Once claim " +
-          "transactions are wired, this button will build and ask your " +
-          "wallet to sign one.",
+          "real vesting UTxO behind it. Use the Claim or recover panel " +
+          "below with a real stream transaction hash to claim for real.",
       );
     }, 600);
   };
@@ -511,6 +513,305 @@ function Dashboard({
     </section>
   );
 }
+
+function ClaimRecover({
+  wallet,
+  wrongNetwork,
+}: {
+  wallet: ConnectedWallet | null;
+  wrongNetwork: boolean;
+}) {
+  const defaults = useMemo(() => {
+    const now = Date.now();
+    return {
+      start: toLocalInputValue(now - 30 * DAY_MS),
+      end: toLocalInputValue(now + 30 * DAY_MS),
+      recovery: toLocalInputValue(now + 37 * DAY_MS),
+    };
+  }, []);
+  const [mode, setMode] = useState<"claim" | "recover">("claim");
+  const [txHash, setTxHash] = useState("");
+  const [outputIndex, setOutputIndex] = useState("0");
+  const [beneficiary, setBeneficiary] = useState("");
+  const [locker, setLocker] = useState("");
+  const [total, setTotal] = useState("");
+  const [alreadyClaimed, setAlreadyClaimed] = useState("0");
+  const [start, setStart] = useState(defaults.start);
+  const [end, setEnd] = useState(defaults.end);
+  const [recovery, setRecovery] = useState(defaults.recovery);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const totalLovelace = parseAdaToLovelace(total);
+  const claimedLovelace = parseAdaToLovelace(alreadyClaimed);
+  const startMs = Date.parse(start);
+  const endMs = Date.parse(end);
+  const recoveryMs = Date.parse(recovery);
+  const claimableNow =
+    totalLovelace !== null &&
+    claimedLovelace !== null &&
+    !Number.isNaN(startMs) &&
+    !Number.isNaN(endMs)
+      ? (() => {
+          const vested = vestedQuantity(totalLovelace, startMs, endMs, Date.now());
+          return vested > claimedLovelace ? vested - claimedLovelace : 0n;
+        })()
+      : null;
+
+  const disabledReason = !wallet
+    ? "Connect a preprod wallet first."
+    : wrongNetwork
+      ? "Switch your wallet to preprod first."
+      : mode === "claim" && claimableNow === 0n
+        ? "Nothing has vested beyond what was already claimed yet."
+        : mode === "recover" && !Number.isNaN(recoveryMs) && Date.now() < recoveryMs
+          ? "Recovery date has not passed yet."
+          : null;
+
+  const validate = (): string[] => {
+    const found: string[] = [];
+    if (!/^[0-9a-fA-F]{64}$/.test(txHash.trim()))
+      found.push("Vesting transaction hash must be 64 hex characters.");
+    if (!/^\d+$/.test(outputIndex.trim()))
+      found.push("Output index must be a whole number, zero or more.");
+    if (!isValidTestnetAddress(beneficiary.trim()))
+      found.push("Beneficiary must be a valid preprod address starting with addr_test1.");
+    if (!isValidTestnetAddress(locker.trim()))
+      found.push("Locker must be a valid preprod address starting with addr_test1.");
+    if (totalLovelace === null || totalLovelace <= 0n)
+      found.push("Enter the original stream total in ADA.");
+    else if (totalLovelace < MIN_STREAM_LOVELACE)
+      found.push("Stream total must be at least 1.5 ADA, the min UTxO floor.");
+    if (claimedLovelace === null || claimedLovelace < 0n)
+      found.push("Enter already claimed in ADA, zero if this is the first claim.");
+    else if (totalLovelace !== null && claimedLovelace >= totalLovelace)
+      found.push("Already claimed must be less than the stream total.");
+    if (Number.isNaN(startMs) || Number.isNaN(endMs) || Number.isNaN(recoveryMs))
+      found.push("Pick start, end, and recovery dates.");
+    else if (!(startMs < endMs && endMs < recoveryMs))
+      found.push("Dates must run start, then end, then recovery.");
+    // Wallet credential match is checked in the transaction builder,
+    // so the same payment credential with a different stake part works.
+    return found;
+  };
+
+  const onSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (pending || disabledReason) return;
+    const found = validate();
+    setErrors(found);
+    setMessage(null);
+    if (
+      found.length > 0 ||
+      !wallet ||
+      totalLovelace === null ||
+      claimedLovelace === null
+    )
+      return;
+    setPending(true);
+    try {
+      const tx = await import("./tx");
+      const input = {
+        walletName: wallet.name,
+        walletAddress: wallet.address,
+        vestingTxHash: txHash.trim(),
+        vestingOutputIndex: Number(outputIndex),
+        beneficiaryAddress: beneficiary.trim(),
+        lockerAddress: locker.trim(),
+        totalLovelace,
+        alreadyClaimedLovelace: claimedLovelace,
+        startTime: startMs,
+        endTime: endMs,
+        recoveryTime: recoveryMs,
+      };
+      if (mode === "claim") {
+        const result = await tx.claimStream(input);
+        setMessage(
+          `Claim submitted on preprod. Transaction ${result.txHash}. ` +
+            `Claimed about ${formatAdaWithUnit(result.claimableLovelace)} of vested rewards. ` +
+            "Update already claimed before claiming again.",
+        );
+      } else {
+        const result = await tx.recoverStream(input);
+        setMessage(
+          `Recovery submitted on preprod. Transaction ${result.txHash}. ` +
+            `Recovered the remaining ${formatAdaWithUnit(result.remainingLovelace)}.`,
+        );
+      }
+    } catch (error) {
+      const text = error instanceof Error ? error.message : "The transaction failed.";
+      setMessage(`Not submitted. ${text}`);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <section id="claim" className="section">
+      <div className="sectionHead">
+        <div>
+          <p className="eyebrow">Real streams</p>
+          <h2>Claim or recover</h2>
+        </div>
+        <span className="badge badgeOk">Preprod, real transaction</span>
+      </div>
+      <p className="muted sectionIntro">
+        This panel is separate from the demo dashboard above. Enter a real
+        vesting stream from a locked campaign: the lock transaction hash and
+        output index, both addresses, the original total, what was already
+        claimed, and the three dates exactly as locked. Pace checks the
+        output is at the vesting script and still holds total minus already
+        claimed before building anything. Chain reads go through Koios
+        preprod, no API key needed.
+      </p>
+      <form className="card formCard" onSubmit={onSubmit} noValidate>
+        <div className="buttonRow" role="group" aria-label="Claim or recover">
+          <button
+            type="button"
+            className={mode === "claim" ? "buttonPrimary" : "buttonGhost"}
+            onClick={() => { setMode("claim"); setMessage(null); setErrors([]); }}
+          >
+            Claim as beneficiary
+          </button>
+          <button
+            type="button"
+            className={mode === "recover" ? "buttonPrimary" : "buttonGhost"}
+            onClick={() => { setMode("recover"); setMessage(null); setErrors([]); }}
+          >
+            Recover as locker
+          </button>
+        </div>
+
+        <label htmlFor="vestingTxHash">Vesting transaction hash</label>
+        <input
+          id="vestingTxHash"
+          type="text"
+          value={txHash}
+          onChange={(event) => setTxHash(event.target.value)}
+          placeholder="64 hex characters, from the lock or last partial claim"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <div className="fieldGrid">
+          <div>
+            <label htmlFor="vestingOutputIndex">Output index</label>
+            <input
+              id="vestingOutputIndex"
+              type="text"
+              inputMode="numeric"
+              value={outputIndex}
+              onChange={(event) => setOutputIndex(event.target.value)}
+              autoComplete="off"
+            />
+          </div>
+          <div>
+            <label htmlFor="streamTotal">Original stream total in ADA</label>
+            <input
+              id="streamTotal"
+              type="text"
+              inputMode="decimal"
+              value={total}
+              onChange={(event) => setTotal(event.target.value)}
+              placeholder="98"
+              autoComplete="off"
+            />
+          </div>
+          <div>
+            <label htmlFor="alreadyClaimed">Already claimed in ADA</label>
+            <input
+              id="alreadyClaimed"
+              type="text"
+              inputMode="decimal"
+              value={alreadyClaimed}
+              onChange={(event) => setAlreadyClaimed(event.target.value)}
+              autoComplete="off"
+            />
+          </div>
+        </div>
+        <label htmlFor="beneficiaryAddress">Beneficiary address</label>
+        <input
+          id="beneficiaryAddress"
+          type="text"
+          value={beneficiary}
+          onChange={(event) => setBeneficiary(event.target.value)}
+          placeholder="addr_test1..."
+          autoComplete="off"
+          spellCheck={false}
+        />
+        {wallet && (
+          <button
+            type="button"
+            className="linkButton"
+            onClick={() =>
+              mode === "claim" ? setBeneficiary(wallet.address) : setLocker(wallet.address)
+            }
+          >
+            Use connected wallet as {mode === "claim" ? "beneficiary" : "locker"}
+          </button>
+        )}
+        <label htmlFor="lockerAddress">Locker address</label>
+        <input
+          id="lockerAddress"
+          type="text"
+          value={locker}
+          onChange={(event) => setLocker(event.target.value)}
+          placeholder="addr_test1..."
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <div className="fieldGrid">
+          <div>
+            <label htmlFor="claimStart">Start date as locked</label>
+            <input id="claimStart" type="datetime-local" value={start} onChange={(event) => setStart(event.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="claimEnd">End date as locked</label>
+            <input id="claimEnd" type="datetime-local" value={end} onChange={(event) => setEnd(event.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="claimRecovery">Recovery date as locked</label>
+            <input id="claimRecovery" type="datetime-local" value={recovery} onChange={(event) => setRecovery(event.target.value)} />
+          </div>
+        </div>
+        {mode === "claim" && claimableNow !== null && (
+          <p className="hint">
+            Claimable right now by these numbers: {formatAdaWithUnit(claimableNow)}.
+            The chain decides the final amount at signing time.
+          </p>
+        )}
+        {errors.length > 0 && (
+          <div className="alert alertError" role="alert">
+            <p>Fix these first:</p>
+            <ul>
+              {errors.map((error, index) => (
+                <li key={`${index}-${error}`}>{error}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <button
+          type="submit"
+          className="buttonPrimary"
+          disabled={pending || disabledReason !== null}
+        >
+          {pending
+            ? "Checking..."
+            : mode === "claim"
+              ? "Claim vested rewards"
+              : "Recover remaining rewards"}
+        </button>
+        {disabledReason && <p className="muted">{disabledReason}</p>}
+        {message && (
+          <p className="alert alertInfo" role="status">
+            {message}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
+
 
 function CreateCampaign({
   wallet,

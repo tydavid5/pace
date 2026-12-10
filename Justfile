@@ -35,7 +35,7 @@ test-integration:
 
 # Frontend (Vite + React)
 # Run the Pace web app against preprod. Needs frontend/.env with a
-# Blockfrost preprod key for transaction building, see frontend/.env.example.
+# Koios preprod by default, no key needed, see frontend/.env.example.
 frontend:
     @just -f frontend/Justfile dev
 

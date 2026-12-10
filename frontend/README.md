@@ -22,9 +22,11 @@ npm run build
 
 ## Settings
 
-Copy `.env.example` to `.env` and fill in a Blockfrost preprod key when
-chain reads are wired. No key is needed for the current screens, and no
-real key belongs in this repo.
+Chain reads go through Koios preprod public tier, no API key needed.
+Copy `.env.example` to `.env` only to add an optional Koios key for
+higher rate limits, or a Blockfrost preprod key to use Blockfrost
+instead. Any key set there is browser visible, use restricted preprod
+keys only, and no real key belongs in this repo.
 
 ## What is wired
 
@@ -36,10 +38,13 @@ The campaign form checks are real, including the 2 percent fee split.
 The dashboard numbers are demo data, clearly labelled, and the time
 slider only changes the preview.
 
-Transaction building is not wired yet. Locking and claiming say so
-plainly instead of pretending to succeed. The next step is connecting
-the ContractsLibrary vesting builders through Mesh and the wallet
-signer.
+Transaction building is wired through Mesh and the ContractsLibrary
+vesting builders in `src/tx.ts`: lock a campaign, claim a stream as
+beneficiary with already claimed accounted for, and recover a stream
+as locker after the recovery date. Claim and recover first check the
+vesting output is at the script address and still holds total minus
+already claimed. None of this is proven on preprod yet, that needs a
+faucet test ADA.
 
 Vesting maths lives in `src/vesting.ts` for now. It matches the
 off-chain rule: nothing before the start, everything at or after the
