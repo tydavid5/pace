@@ -33,6 +33,12 @@ test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
+# --- Frontend (Vite + React) ---
+# Run the Pace web app against preprod. Needs frontend/.env with a
+# Blockfrost preprod key for transaction building, see frontend/.env.example.
+frontend:
+    @just -f frontend/Justfile dev
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'

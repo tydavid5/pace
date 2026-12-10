@@ -1,0 +1,16 @@
+# Pace frontend. Standalone: build, test and clean each work on their own.
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+dev: _install
+    npm run dev
+
+build: _install
+    npm run build
+
+test: _install
+    npm run build
+
+clean:
+    rm -rf dist

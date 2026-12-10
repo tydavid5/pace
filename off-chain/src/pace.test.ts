@@ -1,0 +1,199 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  campaignFee,
+  campaignLockParts,
+  claimableAt,
+  credentialOf,
+  planCampaign,
+  recoverableAt,
+  remainderAt,
+  splitEqually,
+  vestingScriptAddress,
+} from "./pace.js";
+
+// Throwaway testnet addresses, generated for these tests. They hold nothing.
+const LOCKER =
+  "addr_test1qqhdh4l3jpd8kr8am26wu9trcvh87kwl39fw3d8c52es3cf8mn44ufaw3za0fl5dvm23f6zru47gplg66mx35tj7cnasfude5d";
+const ALICE =
+  "addr_test1qzdz9nfda34cnutfnarwf8r540gel4jaegcht7mszhkddqvrzsyfrs8aem8h5dnv4upp93kv0dpuu6zv78st6pum5w2qt48ntw";
+const BOB =
+  "addr_test1qzctgc5wr0m2mgux5edxgxw09u4ew97w4rvjypsy307dtfjmk0mwt4y00uy4u3nv03fysjkpcjshm5ax7xluv088dtaqpwj33z";
+const CAROL =
+  "addr_test1qr0a5ws5mkzd8mncx240jp9q6cxswllavztl2c83z50nvvq6wkfnk0thrqvrkktngk6dn8n3trpjmwhrcpxh93x8x2fqr5jvkp";
+
+const START = 1_800_000_000_000;
+const END = START + 28 * 24 * 60 * 60 * 1000;
+const RECOVERY = END + 7 * 24 * 60 * 60 * 1000;
+
+function plan(overrides: Partial<Parameters<typeof planCampaign>[0]> = {}) {
+  return planCampaign({
+    lockerAddress: LOCKER,
+    beneficiaryAddresses: [ALICE, BOB, CAROL],
+    totalBudget: 100_000_000n,
+    startTime: START,
+    endTime: END,
+    recoveryTime: RECOVERY,
+    ...overrides,
+  });
+}
+
+describe("campaign fee", () => {
+  it("takes exactly 2 percent of a round budget", () => {
+    expect(campaignFee(100_000_000n)).toBe(2_000_000n);
+  });
+
+  it("floors on odd budgets so the fee never overcharges", () => {
+    expect(campaignFee(101n)).toBe(2n);
+    expect(campaignFee(49n)).toBe(0n);
+  });
+
+  it("rejects a negative budget", () => {
+    expect(() => campaignFee(-1n)).toThrow();
+  });
+});
+
+describe("equal split", () => {
+  it("shares always add back up to the exact amount", () => {
+    for (const [amount, n] of [
+      [98_000_000n, 3],
+      [100n, 3],
+      [7n, 7],
+      [1n, 1],
+      [999_999n, 13],
+    ] as const) {
+      const shares = splitEqually(amount, n);
+      expect(shares).toHaveLength(n);
+      expect(shares.reduce((a, b) => a + b, 0n)).toBe(amount);
+    }
+  });
+
+  it("gives the remainder one unit at a time, in order", () => {
+    expect(splitEqually(100n, 3)).toEqual([34n, 33n, 33n]);
+  });
+
+  it("rejects splitting across nobody", () => {
+    expect(() => splitEqually(100n, 0)).toThrow();
+  });
+});
+
+describe("campaign plan", () => {
+  it("locks the distributable amount, fee kept out of the streams", () => {
+    const p = plan();
+    expect(p.fee).toBe(2_000_000n);
+    expect(p.distributable).toBe(98_000_000n);
+    expect(p.streams.reduce((sum, s) => sum + s.amount, 0n)).toBe(
+      p.distributable,
+    );
+    expect(p.scriptAddress).toBe(vestingScriptAddress(0));
+  });
+
+  it("builds one datum per beneficiary with the locker as recoverer", () => {
+    const p = plan();
+    expect(p.streams).toHaveLength(3);
+    for (const stream of p.streams) {
+      expect(stream.datum.locker).toEqual(credentialOf(LOCKER));
+      expect(stream.datum.beneficiary).toEqual(credentialOf(stream.address));
+      expect(stream.datum.vesting).toEqual([
+        { policyId: "", assetName: "", total: stream.amount },
+      ]);
+      expect(stream.datum.startTime).toBe(START);
+      expect(stream.datum.endTime).toBe(END);
+      expect(stream.datum.recoveryTime).toBe(RECOVERY);
+    }
+  });
+
+  it("lock parts pay the vesting script, one output per stream", () => {
+    const parts = campaignLockParts(plan());
+    expect(parts).toHaveLength(3);
+    for (const part of parts) {
+      expect(part.kind).toBe("output");
+      if (part.kind === "output")
+        expect(part.output.address).toBe(vestingScriptAddress(0));
+    }
+  });
+
+  it("rejects a schedule where recovery could pull unvested rewards", () => {
+    expect(() => plan({ recoveryTime: END })).toThrow(/Recovery/);
+    expect(() => plan({ recoveryTime: START })).toThrow(/Recovery/);
+    expect(() => plan({ endTime: START })).toThrow(/end/);
+  });
+
+  it("rejects duplicate beneficiaries, who would get double streams", () => {
+    expect(() => plan({ beneficiaryAddresses: [ALICE, ALICE] })).toThrow(
+      /Duplicate/,
+    );
+  });
+
+  it("rejects empty and dust campaigns", () => {
+    expect(() => plan({ beneficiaryAddresses: [] })).toThrow();
+    expect(() => plan({ totalBudget: 0n })).toThrow();
+    expect(() => plan({ totalBudget: 2n })).toThrow(/too small/);
+  });
+
+  it("rejects addresses that are not Cardano addresses", () => {
+    expect(() => plan({ beneficiaryAddresses: ["not-an-address"] })).toThrow();
+    expect(() => credentialOf("")).toThrow();
+  });
+});
+
+describe("claimable amount", () => {
+  const stream = plan().streams[0];
+
+  it("is zero before the start and at the start", () => {
+    expect(claimableAt(stream, START - 1)).toBe(0n);
+    expect(claimableAt(stream, START)).toBe(0n);
+  });
+
+  it("is half at the midpoint, floored", () => {
+    const mid = START + (END - START) / 2;
+    expect(claimableAt(stream, mid)).toBe(stream.amount / 2n);
+  });
+
+  it("is the full amount at and after the end", () => {
+    expect(claimableAt(stream, END)).toBe(stream.amount);
+    expect(claimableAt(stream, END + 10_000_000)).toBe(stream.amount);
+  });
+
+  it("never goes backwards as time passes", () => {
+    let previous = 0n;
+    for (let i = 0; i <= 20; i++) {
+      const now = START + ((END - START) * i) / 20;
+      const claimable = claimableAt(stream, now);
+      expect(claimable).toBeGreaterThanOrEqual(previous);
+      previous = claimable;
+    }
+  });
+
+  it("subtracts earlier partial claims and never goes negative", () => {
+    const mid = START + (END - START) / 2;
+    const half = claimableAt(stream, mid);
+    expect(claimableAt(stream, mid, half)).toBe(0n);
+    expect(claimableAt(stream, END, half)).toBe(stream.amount - half);
+    expect(claimableAt(stream, mid, stream.amount)).toBe(0n);
+    expect(() => claimableAt(stream, mid, -1n)).toThrow();
+  });
+
+  it("remainder after a partial claim is what stays locked", () => {
+    const mid = START + (END - START) / 2;
+    const remainder = remainderAt(stream.datum, mid);
+    expect(remainder).toEqual([
+      {
+        policyId: "",
+        assetName: "",
+        total: stream.amount - claimableAt(stream, mid),
+      },
+    ]);
+    expect(remainderAt(stream.datum, END)).toEqual([]);
+  });
+});
+
+describe("recovery", () => {
+  const stream = plan().streams[0];
+
+  it("is only possible after the recovery time", () => {
+    expect(recoverableAt(stream.datum, END)).toBe(false);
+    expect(recoverableAt(stream.datum, RECOVERY)).toBe(false);
+    expect(recoverableAt(stream.datum, RECOVERY + 1)).toBe(true);
+  });
+});

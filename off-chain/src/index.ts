@@ -1,11 +1,5 @@
-// Library entry point. Re-exports the framework-agnostic core so the package
-// can be imported from a backend or a frontend:
+// Pace off-chain library. Campaign planning, fee and split math, claimable
+// amounts, and transaction parts for ContractsLibrary linear vesting.
 //
-//   import { GiftCardContract, ProtocolSettings } from "pace-off-chain";
-//
-// Node-only helpers (reading the blueprint from disk, building a wallet from
-// environment variables, persisting the Settings deployment) live behind the
-// "pace-off-chain/node" subpath so they never reach a browser
-// bundle.
-export * from "./contract.js";
-export * from "./settings.js";
+//   import { planCampaign, campaignLockParts } from "pace-off-chain";
+export * from "./pace.js";
