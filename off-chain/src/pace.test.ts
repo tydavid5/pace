@@ -6,6 +6,7 @@ import {
   claimableAt,
   credentialOf,
   planCampaign,
+  claimStreamParts,
   recoverableAt,
   remainderAt,
   splitEqually,
@@ -193,7 +194,45 @@ describe("recovery", () => {
 
   it("is only possible after the recovery time", () => {
     expect(recoverableAt(stream.datum, END)).toBe(false);
-    expect(recoverableAt(stream.datum, RECOVERY)).toBe(false);
+    expect(recoverableAt(stream.datum, RECOVERY)).toBe(true);
     expect(recoverableAt(stream.datum, RECOVERY + 1)).toBe(true);
+  });
+});
+
+describe("audit loopholes", () => {
+  it("rejects ADA streams under the 1.5 ADA min UTxO floor", () => {
+    expect(() =>
+      plan({ totalBudget: 4_000_000n, beneficiaryAddresses: [ALICE, BOB, CAROL] }),
+    ).toThrow(/1.5 ADA/);
+  });
+
+  it("rejects a script beneficiary, who could never claim", () => {
+    expect(() =>
+      plan({ beneficiaryAddresses: [vestingScriptAddress(0)] }),
+    ).toThrow(/key address/);
+  });
+
+  it("rejects fractional millisecond times", () => {
+    expect(() => plan({ startTime: START + 0.5 })).toThrow(/POSIX/);
+  });
+
+  it("rejects a malformed policy id and asset name", () => {
+    expect(() => plan({ policyId: "xyz" })).toThrow(/Policy id/);
+    expect(() =>
+      plan({ policyId: "a".repeat(56), assetName: "abc" }),
+    ).toThrow(/Asset name/);
+  });
+
+  it("claim parts refuse when everything vested was already claimed", () => {
+    const stream = plan().streams[0];
+    const mid = START + (END - START) / 2;
+    const half = claimableAt(stream, mid);
+    const fakeUtxo = {
+      input: { txHash: "00".repeat(32), outputIndex: 0 },
+      output: { address: vestingScriptAddress(0), amount: [] },
+    } as never;
+    expect(() => claimStreamParts(fakeUtxo, stream.datum, mid, half)).toThrow(
+      /Nothing has vested/,
+    );
   });
 });

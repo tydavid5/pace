@@ -28,6 +28,14 @@ export { vestingScriptAddress };
 
 /** Pace charges 2 percent of campaign rewards. */
 export const FEE_BPS = 200n;
+/**
+ * Smallest ADA stream Pace will plan. The vesting lock output is floored
+ * to 1.5 ADA for min UTxO, and any ADA above the scheduled total is not
+ * schedule protected, the beneficiary could sweep it on a first claim.
+ * Requiring the share itself to reach the floor keeps every lovelace in
+ * the stream on schedule.
+ */
+export const MIN_STREAM_LOVELACE = 1_500_000n;
 const BPS_DENOMINATOR = 10_000n;
 
 export interface CampaignInput {
@@ -109,13 +117,37 @@ export function credentialOf(address: string): Credential {
   throw new Error(`Address has no payment credential: ${address}`);
 }
 
+/**
+ * Payment credential for a campaign party. Pace wires no script
+ * authorizer, so a script credential could never claim or recover.
+ * Reject it at planning time instead of locking funds nobody can move.
+ * Also rejects an address from the wrong network.
+ */
+function keyCredentialOf(
+  address: string,
+  networkId: number,
+  role: string,
+): Credential {
+  const expectedPrefix = networkId === 0 ? "addr_test1" : "addr1";
+  if (!address.startsWith(expectedPrefix))
+    throw new Error(
+      `${role} address is on the wrong network: ${address}`,
+    );
+  const credential = credentialOf(address);
+  if (credential.kind !== "key")
+    throw new Error(
+      `${role} must be a key address, Pace cannot authorize a script credential: ${address}`,
+    );
+  return credential;
+}
+
 function assertSchedule(input: CampaignInput): void {
   for (const [name, value] of [
     ["startTime", input.startTime],
     ["endTime", input.endTime],
     ["recoveryTime", input.recoveryTime],
   ] as const) {
-    if (!Number.isFinite(value) || value < 0)
+    if (!Number.isSafeInteger(value) || value < 0)
       throw new Error(`${name} must be a valid POSIX time in milliseconds`);
   }
   if (input.startTime >= input.endTime)
@@ -137,32 +169,48 @@ export function planCampaign(input: CampaignInput): CampaignPlan {
     throw new Error("Campaign budget must be more than zero");
   if (input.beneficiaryAddresses.length === 0)
     throw new Error("A campaign needs at least one beneficiary");
+  const networkId = input.networkId ?? 0;
+  if (networkId !== 0 && networkId !== 1)
+    throw new Error("Network id must be 0 for test networks or 1 for mainnet");
+  const locker = keyCredentialOf(input.lockerAddress, networkId, "Locker");
+  const beneficiaryCredentials = input.beneficiaryAddresses.map((address) =>
+    keyCredentialOf(address, networkId, "Beneficiary"),
+  );
   const seen = new Set<string>();
-  for (const address of input.beneficiaryAddresses) {
-    if (seen.has(address))
-      throw new Error(`Duplicate beneficiary address: ${address}`);
-    seen.add(address);
+  for (const [i, credential] of beneficiaryCredentials.entries()) {
+    const key = `${credential.kind}:${credential.hash.toLowerCase()}`;
+    if (seen.has(key))
+      throw new Error(
+        `Duplicate beneficiary: ${input.beneficiaryAddresses[i]} shares a payment credential with an earlier beneficiary`,
+      );
+    seen.add(key);
   }
 
   const fee = campaignFee(input.totalBudget);
   const distributable = input.totalBudget - fee;
   const shares = splitEqually(distributable, input.beneficiaryAddresses.length);
+  const policyId = (input.policyId ?? "").toLowerCase();
+  const assetName = (input.assetName ?? "").toLowerCase();
+  if (policyId === "" && assetName !== "")
+    throw new Error("An asset name without a policy id is not a real asset");
+  if (policyId !== "" && !/^[0-9a-f]{56}$/.test(policyId))
+    throw new Error("Policy id must be 56 hex characters");
+  if (!/^([0-9a-f]{2}){0,32}$/.test(assetName))
+    throw new Error("Asset name must be even length hex, at most 64 characters");
   if (shares.some((share) => share <= 0n))
     throw new Error(
       "Campaign budget is too small: every beneficiary must receive at least one unit after the fee",
     );
-
-  const locker = credentialOf(input.lockerAddress);
-  const policyId = input.policyId ?? "";
-  const assetName = input.assetName ?? "";
-  if ((policyId === "") !== (assetName === "") && policyId === "")
-    throw new Error("An asset name without a policy id is not a real asset");
+  if (policyId === "" && shares.some((share) => share < MIN_STREAM_LOVELACE))
+    throw new Error(
+      "Campaign budget is too small: every ADA stream must be at least 1.5 ADA, the min UTxO floor, or the extra ADA would not be schedule protected",
+    );
 
   const streams = input.beneficiaryAddresses.map((address, i) => ({
     address,
     amount: shares[i],
     datum: {
-      beneficiary: credentialOf(address),
+      beneficiary: beneficiaryCredentials[i],
       locker,
       vesting: [{ policyId, assetName, total: shares[i] }],
       startTime: input.startTime,
@@ -175,7 +223,7 @@ export function planCampaign(input: CampaignInput): CampaignPlan {
     fee,
     distributable,
     streams,
-    scriptAddress: vestingScriptAddress(input.networkId ?? 0),
+    scriptAddress: vestingScriptAddress(networkId),
   };
 }
 
@@ -225,7 +273,7 @@ export function remainderAt(datum: VestingDatum, now: number): VestedAsset[] {
 
 /** True when the locker may recover a stream's remainder at `now`. */
 export function recoverableAt(datum: VestingDatum, now: number): boolean {
-  return now > datum.recoveryTime;
+  return now >= datum.recoveryTime;
 }
 
 /** Transaction parts for a beneficiary claim. Signer must be the beneficiary. */
@@ -233,8 +281,17 @@ export function claimStreamParts(
   vestingUtxo: UTxO,
   datum: VestingDatum,
   validFrom: number,
+  alreadyClaimed = 0n,
 ): PartEntry[] {
-  if (claimableAt({ amount: datum.vesting[0]?.total ?? 0n, datum }, validFrom) === 0n)
+  if (datum.vesting.length !== 1)
+    throw new Error("Pace streams hold exactly one asset");
+  if (
+    claimableAt(
+      { amount: datum.vesting[0].total, datum },
+      validFrom,
+      alreadyClaimed,
+    ) === 0n
+  )
     throw new Error("Nothing has vested yet, so there is nothing to claim");
   return claimParts({ vestingUtxo, datum, validFrom });
 }

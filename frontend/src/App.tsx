@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   campaignSplit,
+  MIN_STREAM_LOVELACE,
   formatAdaWithUnit,
   parseAdaToLovelace,
   vestedQuantity,
@@ -587,6 +588,21 @@ function CreateCampaign({
     if (!Number.isNaN(endMs) && !Number.isNaN(recoveryMs) && recoveryMs <= endMs) {
       found.push("The recovery date must be after the end date.");
     }
+    if (!Number.isNaN(endMs) && endMs <= Date.now()) {
+      found.push("The end date is in the past. Rewards would already be fully unlocked.");
+    }
+    if (!Number.isNaN(recoveryMs) && recoveryMs <= Date.now()) {
+      found.push("The recovery date is in the past. You could recover rewards straight away.");
+    }
+    if (
+      split &&
+      people.length > 0 &&
+      split.shares.some((share) => share < MIN_STREAM_LOVELACE)
+    ) {
+      found.push(
+        "Budget too small: every stream must be at least 1.5 ADA, the min UTxO floor.",
+      );
+    }
     if (wrongNetwork) {
       found.push("Your wallet is on mainnet. Switch it to preprod first.");
     }
@@ -784,10 +800,16 @@ function CreateCampaign({
           )}
           {split && split.remainder > 0n && people.length > 0 && (
             <p className="hint">
-              {formatAdaWithUnit(split.remainder)} is left over because the
-              split does not divide evenly. It is not rounded up for anyone.
+              The split does not divide evenly, so the first{" "}
+              {split.remainder.toString()} beneficiaries get one extra
+              lovelace. Streams add up to the shared amount exactly.
             </p>
           )}
+          <p className="hint">
+            On preprod the fee is shown, not collected. It stays in your
+            wallet. Mainnet campaigns are invoiced. The campaign name is
+            for your own reference here, it is not stored on chain.
+          </p>
           <div className="summaryNote">
             <p>
               Streams lock at the ContractsLibrary vesting script on

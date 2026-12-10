@@ -14,7 +14,7 @@ import {
   TxBuilder,
 } from "@meshsdk/core";
 
-import { campaignSplit } from "./vesting";
+import { campaignSplit, MIN_STREAM_LOVELACE } from "./vesting";
 
 export interface LockCampaignInput {
   walletName: string;
@@ -44,12 +44,35 @@ export async function lockCampaign(
         "Add VITE_BLOCKFROST_PREPROD_KEY to frontend/.env and restart. Nothing was sent.",
     );
   }
+  if (
+    !(
+      input.startTime < input.endTime &&
+      input.endTime < input.recoveryTime
+    )
+  )
+    throw new Error("Dates must run start, then end, then recovery.");
+  if (input.endTime <= Date.now())
+    throw new Error("The end date is in the past, rewards would already be fully unlocked.");
+  const seen = new Set<string>();
+  for (const address of input.beneficiaryAddresses) {
+    const credential = credentialOf(address);
+    if (credential.kind !== "key")
+      throw new Error(
+        `Beneficiary must be a key address, Pace cannot authorize a script credential: ${address}`,
+      );
+    const key = credential.hash.toLowerCase();
+    if (seen.has(key))
+      throw new Error(`Duplicate beneficiary payment credential: ${address}`);
+    seen.add(key);
+  }
   const split = campaignSplit(
     input.totalBudgetLovelace,
     input.beneficiaryAddresses.length,
   );
-  if (!split || split.perPerson <= 0n)
-    throw new Error("Campaign budget is too small to split.");
+  if (split.shares.some((share) => share < MIN_STREAM_LOVELACE))
+    throw new Error(
+      "Campaign budget is too small: every stream must be at least 1.5 ADA, the min UTxO floor.",
+    );
 
   const provider = new BlockfrostProvider(key);
   const wallet = await BrowserWallet.enable(input.walletName);
@@ -58,11 +81,13 @@ export async function lockCampaign(
     throw new Error("Wallet is not on a test network. Switch it to preprod.");
 
   const locker = credentialOf(input.lockerAddress);
-  const parts = input.beneficiaryAddresses.flatMap((address) => {
+  if (locker.kind !== "key")
+    throw new Error("Locker must be a key address, Pace cannot authorize a script credential.");
+  const parts = input.beneficiaryAddresses.flatMap((address, i) => {
     const datum: VestingDatum = {
       beneficiary: credentialOf(address),
       locker,
-      vesting: [{ policyId: "", assetName: "", total: split.perPerson }],
+      vesting: [{ policyId: "", assetName: "", total: split.shares[i] }],
       startTime: input.startTime,
       endTime: input.endTime,
       recoveryTime: input.recoveryTime,

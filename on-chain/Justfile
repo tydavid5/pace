@@ -1,12 +1,9 @@
 # On-chain component (Aiken + contracts-library, beta)
 # Part of pace
 #
-# The Settings validator the gift card reads is not built here: it ships
-# precompiled in @contracts-library/meshjs. Deploy and update it from the
-# off-chain component (from the project root):
-#   just -f off-chain/Justfile settings-init
-#   just -f off-chain/Justfile pause
-#   just -f off-chain/Justfile unpause
+# Pace writes no validator. The ContractsLibrary vesting validator ships
+# precompiled in @contracts-library/meshjs. This component tests the
+# library schedule math Pace depends on, so the blueprint is empty.
 
 build:
     @aiken build

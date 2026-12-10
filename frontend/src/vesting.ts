@@ -46,13 +46,23 @@ export function formatAdaWithUnit(lovelace: bigint): string {
   return `${formatAda(lovelace)} ADA`;
 }
 
-// Pace takes 2 percent of the campaign budget. The rest is split evenly,
-// and any leftover lovelace from the split stays undistributed rather
-// than being rounded up for one person.
+// Pace takes 2 percent of the campaign budget, floored. The rest splits
+// equally, and the indivisible remainder goes one lovelace at a time to
+// the first beneficiaries, same as the off-chain planner, so the streams
+// always add back up to the distributable amount exactly.
+export const MIN_STREAM_LOVELACE = 1_500_000n;
+
 export function campaignSplit(budgetLovelace: bigint, people: number) {
   const fee = (budgetLovelace * 2n) / 100n;
   const distributable = budgetLovelace - fee;
-  const perPerson = people > 0 ? distributable / BigInt(people) : 0n;
-  const remainder = people > 0 ? distributable - perPerson * BigInt(people) : distributable;
-  return { fee, distributable, perPerson, remainder };
+  const base = people > 0 ? distributable / BigInt(people) : 0n;
+  const remainder =
+    people > 0 ? distributable - base * BigInt(people) : distributable;
+  const shares =
+    people > 0
+      ? Array.from({ length: people }, (_, i) =>
+          i < Number(remainder) ? base + 1n : base,
+        )
+      : [];
+  return { fee, distributable, perPerson: base, remainder, shares };
 }

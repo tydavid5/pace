@@ -15,8 +15,9 @@ John (5).
 
 1. A protocol sets a budget, beneficiary addresses, and three dates:
    start, end, and recovery.
-2. Pace takes a 2 percent fee. The rest splits equally across
-   beneficiaries.
+2. Pace charges a 2 percent fee. The rest splits equally across
+   beneficiaries. On preprod the fee is shown in the split and stays
+   in the protocol wallet, mainnet campaigns are invoiced.
 3. One transaction locks one linear vesting stream per person, using the
    ContractsLibrary vesting validator. Pace writes no validator of its
    own.
@@ -53,8 +54,13 @@ Validator hash:
 `22de5b9b3db7c2e9f7cef943d5c8a6e667193114328c9676276a8bb1`
 
 There is no Pace policy id, because Pace mints nothing. Campaigns lock
-ADA at the vesting script address above. A live campaign transaction
-hash will be added here once one is locked on preprod.
+ADA at the vesting script address above. No campaign has been locked on
+preprod yet, that needs a Blockfrost preprod key and faucet test ADA.
+The transaction hash will be added here once one is locked. The web
+dashboard is labelled demo data, claim transactions are not wired in
+the frontend yet, the off-chain library builds claim and recovery
+parts. Every ADA stream is at least 1.5 ADA, the min UTxO floor, so no
+unprotected ADA sits in a stream.
 
 ## How Pace makes money
 
@@ -69,6 +75,8 @@ Protocols pay it because vested rewards do not get dumped on day one.
 - `on-chain/` Aiken tests against the ContractsLibrary schedule math
 - `devnet/` Yaci DevKit integration smoke test
 - `spec/` what Pace does and the rules it keeps, in plain words
+
+Licence: Apache-2.0, see LICENSE.
 
 Scaffolded with cardano-init. ContractsLibrary is a preview release and
 not audited, so Pace pins version 0.2.0 in both the Aiken and npm

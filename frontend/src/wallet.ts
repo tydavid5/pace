@@ -102,7 +102,13 @@ export function isValidTestnetAddress(address: string): boolean {
     if (index === -1) return false;
     values.push(index);
   }
-  return bech32Polymod([...bech32HrpExpand(hrp), ...values]) === 1;
+  if (bech32Polymod([...bech32HrpExpand(hrp), ...values]) !== 1) return false;
+  // Decoded payload must be a real payment address: 29 bytes enterprise
+  // or 57 bytes base, first byte a payment address header for testnet.
+  const bytes = convertBits(values.slice(0, -6), 5, 8, false);
+  if (!bytes || (bytes.length !== 29 && bytes.length !== 57)) return false;
+  const header = bytes[0];
+  return header % 16 === 0 && header >> 4 <= 7;
 }
 
 export function hexAddressToBech32(hex: string, networkId: number): string {
