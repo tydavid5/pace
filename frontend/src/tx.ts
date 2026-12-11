@@ -21,9 +21,16 @@ import {
   KoiosProvider,
   deserializeAddress,
   TxBuilder,
+  validity,
 } from "@meshsdk/core";
 
-import { campaignSplit, MIN_STREAM_LOVELACE, vestedQuantity } from "./vesting";
+import {
+  campaignSplit,
+  MIN_STREAM_LOVELACE,
+  VALIDITY_BACKDATE_MS,
+  validityStart,
+  vestedQuantity,
+} from "./vesting";
 
 export interface LockCampaignInput {
   walletName: string;
@@ -98,7 +105,10 @@ export async function lockCampaign(
   });
 
   const builder = new TxBuilder({ network: "preprod", provider });
-  const built = await builder.build(parts, { payer: wallet });
+  const built = await builder.build(
+    [...parts, validity({ from: validityStart() })],
+    { payer: wallet },
+  );
   const signed = await wallet.signTx(built.tx);
   const txHash = await wallet.submitTx(signed);
   return { txHash, fee: split.fee, distributable: split.distributable };
@@ -222,12 +232,12 @@ async function prepareStream(input: StreamInput, role: "beneficiary" | "locker")
 export async function claimStream(
   input: StreamInput,
 ): Promise<{ txHash: string; claimableLovelace: bigint }> {
-  const now = Date.now();
+  const validFrom = validityStart();
   const vested = vestedQuantity(
     input.totalLovelace,
     input.startTime,
     input.endTime,
-    now,
+    validFrom,
   );
   const claimable =
     vested > input.alreadyClaimedLovelace
@@ -241,7 +251,7 @@ export async function claimStream(
   );
   const builder = new TxBuilder({ network: "preprod", provider });
   const built = await builder.build(
-    claimParts({ vestingUtxo, datum, validFrom: now }),
+    claimParts({ vestingUtxo, datum, validFrom }),
     { payer: wallet },
   );
   const signed = await wallet.signTx(built.tx);
@@ -255,13 +265,15 @@ export async function recoverStream(
   const now = Date.now();
   if (now < input.recoveryTime)
     throw new Error("Recovery date has not passed yet, so the locker cannot recover. Nothing was sent.");
+  if (now < input.recoveryTime + VALIDITY_BACKDATE_MS)
+    throw new Error("Recovery date has only just passed. Wait a minute so the transaction validity window is safely after it, then try again. Nothing was sent.");
   const { provider, wallet, vestingUtxo, datum } = await prepareStream(
     input,
     "locker",
   );
   const builder = new TxBuilder({ network: "preprod", provider });
   const built = await builder.build(
-    cancelParts({ vestingUtxo, datum, validFrom: now }),
+    cancelParts({ vestingUtxo, datum, validFrom: validityStart(now) }),
     { payer: wallet },
   );
   const signed = await wallet.signTx(built.tx);

@@ -14,6 +14,8 @@ John (5).
 Live web app, against Cardano preprod:
 https://pace-brown-two.vercel.app
 
+Pitch video: https://youtu.be/Amu_1aCA2EM
+
 ## How it works
 
 1. A protocol sets a budget, beneficiary addresses, and three dates:
@@ -34,7 +36,7 @@ You need Node 22 or newer, Aiken 1.1.24, and just.
 
 ```bash
 just build      # on-chain tests compile, off-chain library builds
-just test       # Aiken 15 checks, off-chain 25 tests, devnet integration
+just test       # Aiken 15 checks, off-chain 29 tests, devnet integration
 just frontend   # web app on http://127.0.0.1:5173, against preprod
 ```
 
@@ -94,6 +96,25 @@ Recovery transaction, block 5517244, 19.6 test ADA recovered minus
 the 0.262239 test ADA network fee:
 [f69f2dee78095ea0eb689cb79f390e26fab71f83566d338f23fedf467de59bd1](https://preprod.cardanoscan.io/transaction/f69f2dee78095ea0eb689cb79f390e26fab71f83566d338f23fedf467de59bd1)
 
+Multi beneficiary proof on preprod, Dec 11, 2026. One campaign locked
+streams for more than one beneficiary, a beneficiary then made a
+partial claim, and the locker recovered a stream after its recovery
+time.
+
+Multi beneficiary lock transaction:
+[f5be7c06830af5995d4434bf5d047eee6e7095c1f9b0615987d885c0e3529e1a](https://preprod.cardanoscan.io/transaction/f5be7c06830af5995d4434bf5d047eee6e7095c1f9b0615987d885c0e3529e1a)
+
+Partial claim transaction:
+[e99f9762d23f50ce6fe04ae74e5086fed2b67de80dece7f0a2487afc1cc5adff](https://preprod.cardanoscan.io/transaction/e99f9762d23f50ce6fe04ae74e5086fed2b67de80dece7f0a2487afc1cc5adff)
+
+Recovery transaction:
+[8f92d65c2aac7ac6acef37e436c64bdca3df1edd837f17491aafc131d9802334](https://preprod.cardanoscan.io/transaction/8f92d65c2aac7ac6acef37e436c64bdca3df1edd837f17491aafc131d9802334)
+
+Negative tests on preprod, Dec 11, 2026. A claim signed by the wrong
+beneficiary was rejected by the validator, and a recovery attempted
+before the recovery time was rejected by the validator. Neither
+transaction moved funds.
+
 Every ADA
 stream is at least 1.5 ADA, the min UTxO floor, so no unprotected ADA
 sits in a stream.
@@ -101,7 +122,7 @@ sits in a stream.
 ## Status
 
 Complete for the hackathon. just build passes. just test passes:
-Aiken 15 checks, off-chain 25 tests, devnet integration end to end.
+Aiken 15 checks, off-chain 29 tests, devnet integration end to end.
 just frontend serves the web app against preprod, and the same app
 is hosted live at https://pace-brown-two.vercel.app. Lock, claim,
 and recovery are proven on preprod with the transactions above. The

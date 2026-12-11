@@ -21,7 +21,12 @@ import {
   type VestedAsset,
   type VestingDatum,
 } from "@contracts-library/meshjs";
-import { deserializeAddress, type PartEntry, type UTxO } from "@meshsdk/core";
+import {
+  deserializeAddress,
+  validity,
+  type PartEntry,
+  type UTxO,
+} from "@meshsdk/core";
 
 export type { Credential, VestedAsset, VestingDatum };
 export { vestingScriptAddress };
@@ -37,6 +42,15 @@ export const FEE_BPS = 200n;
  */
 export const MIN_STREAM_LOVELACE = 1_500_000n;
 const BPS_DENOMINATOR = 10_000n;
+/**
+ * Backdate transaction validity by 60 seconds. A lower bound of exactly
+ * now can round up to a future slot and be rejected as outside the
+ * validity interval before the transaction reaches a block.
+ */
+export const VALIDITY_BACKDATE_MS = 60_000;
+export function validityStart(now: number = Date.now()): number {
+  return now - VALIDITY_BACKDATE_MS;
+}
 
 export interface CampaignInput {
   /** Address that locks the rewards and can recover leftovers. */
@@ -236,10 +250,14 @@ export function planCampaign(input: CampaignInput): CampaignPlan {
 export function campaignLockParts(
   plan: CampaignPlan,
   networkId = 0,
+  now: number = Date.now(),
 ): PartEntry[] {
-  return plan.streams.flatMap((stream) =>
-    lockParts({ datum: stream.datum, networkId }),
-  );
+  return [
+    ...plan.streams.flatMap((stream) =>
+      lockParts({ datum: stream.datum, networkId }),
+    ),
+    validity({ from: validityStart(now) }),
+  ];
 }
 
 /**
@@ -280,11 +298,12 @@ export function recoverableAt(datum: VestingDatum, now: number): boolean {
 export function claimStreamParts(
   vestingUtxo: UTxO,
   datum: VestingDatum,
-  validFrom: number,
+  now: number,
   alreadyClaimed = 0n,
 ): PartEntry[] {
   if (datum.vesting.length !== 1)
     throw new Error("Pace streams hold exactly one asset");
+  const validFrom = validityStart(now);
   if (
     claimableAt(
       { amount: datum.vesting[0].total, datum },
@@ -300,9 +319,12 @@ export function claimStreamParts(
 export function recoverStreamParts(
   vestingUtxo: UTxO,
   datum: VestingDatum,
-  validFrom: number,
+  now: number,
 ): PartEntry[] {
+  const validFrom = validityStart(now);
   if (!recoverableAt(datum, validFrom))
-    throw new Error("Recovery time has not passed yet");
+    throw new Error(
+      "Recovery time has not passed yet, or has only just passed. Wait a minute so the validity window is safely after it.",
+    );
   return cancelParts({ vestingUtxo, datum, validFrom });
 }

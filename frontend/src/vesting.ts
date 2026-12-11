@@ -66,3 +66,13 @@ export function campaignSplit(budgetLovelace: bigint, people: number) {
       : [];
   return { fee, distributable, perPerson: base, remainder, shares };
 }
+
+/**
+ * Backdate transaction validity by 60 seconds. A lower bound of exactly
+ * now can round up to a future slot and be rejected as outside the
+ * validity interval before the transaction reaches a block.
+ */
+export const VALIDITY_BACKDATE_MS = 60_000;
+export function validityStart(nowMs: number = Date.now()): number {
+  return nowMs - VALIDITY_BACKDATE_MS;
+}

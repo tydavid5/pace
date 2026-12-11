@@ -7,7 +7,9 @@ import {
   credentialOf,
   planCampaign,
   claimStreamParts,
+  recoverStreamParts,
   recoverableAt,
+  validityStart,
   remainderAt,
   splitEqually,
   vestingScriptAddress,
@@ -105,13 +107,15 @@ describe("campaign plan", () => {
   });
 
   it("lock parts pay the vesting script, one output per stream", () => {
-    const parts = campaignLockParts(plan());
-    expect(parts).toHaveLength(3);
-    for (const part of parts) {
-      expect(part.kind).toBe("output");
+    const now = START;
+    const parts = campaignLockParts(plan(), 0, now);
+    const outputs = parts.filter((part) => part.kind === "output");
+    expect(outputs).toHaveLength(3);
+    for (const part of outputs) {
       if (part.kind === "output")
         expect(part.output.address).toBe(vestingScriptAddress(0));
     }
+    expect(parts).toContainEqual({ kind: "validity", from: now - 60_000 });
   });
 
   it("rejects a schedule where recovery could pull unvested rewards", () => {
@@ -234,5 +238,39 @@ describe("audit loopholes", () => {
     expect(() => claimStreamParts(fakeUtxo, stream.datum, mid, half)).toThrow(
       /Nothing has vested/,
     );
+  });
+});
+
+describe("validity timing", () => {
+  const stream = plan().streams[0];
+  const fakeUtxo = {
+    input: { txHash: "00".repeat(32), outputIndex: 0 },
+    output: { address: vestingScriptAddress(0), amount: [] },
+  } as never;
+
+  it("backdates validity by 60 seconds so it cannot round into a future slot", () => {
+    expect(validityStart(1_800_000_000_000)).toBe(1_799_999_940_000);
+  });
+
+  it("claim parts carry the backdated validity start", () => {
+    const now = START + (END - START) / 2;
+    expect(claimStreamParts(fakeUtxo, stream.datum, now)).toContainEqual({
+      kind: "validity",
+      from: now - 60_000,
+    });
+  });
+
+  it("recover parts carry the backdated validity start", () => {
+    const now = RECOVERY + 60_000;
+    expect(recoverStreamParts(fakeUtxo, stream.datum, now)).toContainEqual({
+      kind: "validity",
+      from: RECOVERY,
+    });
+  });
+
+  it("refuses recovery in the first minute after the recovery time", () => {
+    expect(() =>
+      recoverStreamParts(fakeUtxo, stream.datum, RECOVERY + 59_999),
+    ).toThrow(/Wait a minute/);
   });
 });
