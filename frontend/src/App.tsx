@@ -123,11 +123,17 @@ export default function App() {
           savedName = null;
         }
         const saved = found.find((item) => item.name === savedName);
-        if (!savedName || saved) restoreTried.current = true;
-        if (saved) {
+        if (!savedName) restoreTried.current = true;
+        if (saved && !restoreTried.current) {
+          // Only mark tried once we act on it. In dev, StrictMode mounts,
+          // cleans up, and remounts, so marking tried before the async
+          // check would cancel the restore and never retry it.
+          restoreTried.current = true;
           try {
             const stillEnabled = await saved.isEnabled();
-            if (stillEnabled && !cancelled) {
+            if (cancelled) {
+              restoreTried.current = false;
+            } else if (stillEnabled) {
               await connect(saved);
             }
           } catch {

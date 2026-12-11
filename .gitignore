@@ -33,3 +33,6 @@ frontend/.env
 devnet/logs/
 devnet/.yaci-devnet.log
 devnet/yaci-cli.history
+
+# Local click test screenshots
+click-test/
