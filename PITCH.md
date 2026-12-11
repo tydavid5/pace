@@ -66,6 +66,18 @@ about 100 dollars. Break even is about two average campaigns a
 month. Every campaign after that is margin, and bigger campaigns pay
 proportionally more. These are estimates, not promises.
 
+## Proven on preprod
+
+Live web app: https://pace-brown-two.vercel.app
+
+Lock, claim, and recovery are all proven on Cardano preprod. A 100
+test ADA campaign locked 98 test ADA and claimed it back after full
+vesting. A second 20 test ADA campaign locked 19.6 test ADA, nobody
+claimed, and the locker recovered the full stream after the recovery
+time. Transaction hashes are in the README. just build and just test
+pass, Aiken 15 checks, off-chain 25 tests, devnet integration end to
+end.
+
 ## Why Cardano
 
 Native assets and low fees make many small streams practical. Each

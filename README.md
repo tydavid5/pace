@@ -11,6 +11,9 @@ unclaimed after the recovery date can go back to the protocol.
 Built for the Cardano DevX Hackathon, Dec 10 to 13, 2026. Team: Taiwo
 John (5).
 
+Live web app, against Cardano preprod:
+https://pace-brown-two.vercel.app
+
 ## How it works
 
 1. A protocol sets a budget, beneficiary addresses, and three dates:
@@ -31,7 +34,7 @@ You need Node 22 or newer, Aiken 1.1.24, and just.
 
 ```bash
 just build      # on-chain tests compile, off-chain library builds
-just test       # Aiken checks, off-chain unit tests, devnet smoke test
+just test       # Aiken 15 checks, off-chain 25 tests, devnet integration
 just frontend   # web app on http://127.0.0.1:5173, against preprod
 ```
 
@@ -67,17 +70,44 @@ Claim transaction after full vesting, block 5514063, 98 test ADA
 claimed minus the 0.264498 test ADA network fee:
 [7f82b7d416d76d116029827a9ec0bcb00542655e4a4cb7cf29e8b44543dad898](https://preprod.cardanoscan.io/transaction/7f82b7d416d76d116029827a9ec0bcb00542655e4a4cb7cf29e8b44543dad898)
 
-The frontend has three parts. A dashboard labelled demo data, with a
+The web app is dark Cardano blue with framed panels, a vesting
+schedule chart, ledger style amounts, haptic feedback on clicks,
+errors, and success, and a responsive layout tested from 1280px
+down to 320px. It has three parts. A dashboard labelled demo data, with a
 slider to preview unlocking. A create campaign form that locks real
 streams on preprod. A claim or recover panel for real streams: enter
 the vesting transaction hash and output index, both addresses, the
 original total, already claimed, and the dates as locked. It checks
 the output sits at the vesting script and still holds total minus
 already claimed, then builds the claim or recovery transaction for
-your wallet to sign. Lock and claim are proven on preprod above.
-Recovery is built and unit tested, not yet run on preprod. Every ADA
+your wallet to sign. Lock, claim, and recovery are all proven on preprod.
+
+Recovery proof, Dec 11, 2026. A 20 test ADA campaign, 0.4 test ADA
+fee shown not collected, 19.6 test ADA locked in one stream. Start
+16:24 UTC, end 16:29 UTC, recovery 16:31 UTC. Nobody claimed, so the
+locker recovered the full stream after the recovery time.
+
+Recovery lock transaction, block 5517205:
+[a817012655007a42c8476b5c7b5f3f0004be8f0880bea4d3796de2fe03d11066](https://preprod.cardanoscan.io/transaction/a817012655007a42c8476b5c7b5f3f0004be8f0880bea4d3796de2fe03d11066)
+
+Recovery transaction, block 5517244, 19.6 test ADA recovered minus
+the 0.262239 test ADA network fee:
+[f69f2dee78095ea0eb689cb79f390e26fab71f83566d338f23fedf467de59bd1](https://preprod.cardanoscan.io/transaction/f69f2dee78095ea0eb689cb79f390e26fab71f83566d338f23fedf467de59bd1)
+
+Every ADA
 stream is at least 1.5 ADA, the min UTxO floor, so no unprotected ADA
 sits in a stream.
+
+## Status
+
+Complete for the hackathon. just build passes. just test passes:
+Aiken 15 checks, off-chain 25 tests, devnet integration end to end.
+just frontend serves the web app against preprod, and the same app
+is hosted live at https://pace-brown-two.vercel.app. Lock, claim,
+and recovery are proven on preprod with the transactions above. The
+dashboard is demo data and labelled as such. The 2 percent fee is
+shown in the split on preprod and not collected there, mainnet
+campaigns are invoiced.
 
 ## How Pace makes money
 

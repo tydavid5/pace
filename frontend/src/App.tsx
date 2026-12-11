@@ -19,6 +19,19 @@ const VESTING_SCRIPT_ADDRESS =
 const WALLET_STORAGE_KEY = "pace.walletName";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Haptic feedback, guarded: no support or reduced motion means silence.
+function haptic(kind: "tap" | "success" | "error") {
+  try {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!("vibrate" in navigator)) return;
+    navigator.vibrate(
+      kind === "tap" ? 10 : kind === "success" ? [12, 40, 18] : [30, 40, 30],
+    );
+  } catch {
+    // Vibration is a nicety, never let it break a click.
+  }
+}
+
 type ConnectedWallet = {
   name: string;
   address: string;
@@ -53,17 +66,112 @@ function formatDateTime(ms: number): string {
 }
 
 function Logo() {
+  // One smooth conversion: the P sits inside an open progress ring.
+  // The ring is the vesting clock, its gap is the part still locked,
+  // the round caps are the moment rewards unlock. No dots, no steps.
   return (
-    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-      <rect width="34" height="34" rx="9" fill="#0e7c66" />
-      <path
-        d="M8 12h11M8 17h16M8 22h8"
-        stroke="#ffffff"
-        strokeWidth="3"
-        strokeLinecap="round"
+    <svg className="logoMark" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="paceRing" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stopColor="#0033ad" />
+          <stop offset="55%" stopColor="#2e7cf6" />
+          <stop offset="100%" stopColor="#35c4f3" />
+        </linearGradient>
+      </defs>
+      <circle
+        cx="32" cy="32" r="26" fill="none" stroke="url(#paceRing)"
+        strokeWidth="5" strokeLinecap="round" strokeDasharray="132 32"
+        transform="rotate(-38 32 32)"
       />
-      <circle cx="25" cy="22" r="2.4" fill="#ffffff" />
+      <path
+        d="M26 45 V20 Q26 17 29 17 H35 a7.5 7.5 0 0 1 0 15 H29"
+        fill="none" stroke="#f2f7ff" strokeWidth="6.5" strokeLinecap="round"
+      />
     </svg>
+  );
+}
+
+function DotRing() {
+  // Cardano dot motif, drawn as concentric dotted rings. Decorative
+  // depth behind the hero, never content, fades out at the edge.
+  const rings = [46, 78, 110, 142, 174];
+  return (
+    <svg className="dotRing" viewBox="0 0 400 400" aria-hidden="true">
+      {rings.map((r, i) => (
+        <circle
+          key={r} cx="200" cy="200" r={r} fill="none"
+          stroke={i % 2 ? "#35c4f3" : "#2e7cf6"}
+          strokeWidth="3" strokeLinecap="round"
+          strokeDasharray={`0.1 ${10 + i * 3}`}
+          opacity={0.55 - i * 0.09}
+        />
+      ))}
+    </svg>
+  );
+}
+
+function ProgressRing() {
+  // Halfway through the example stream: day 15 of 30, 49 of 98 ADA.
+  const c = 2 * Math.PI * 26;
+  return (
+    <span className="progressRing" role="img" aria-label="50 percent vested at day 15">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="paceProgress" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stopColor="#2e7cf6" />
+            <stop offset="100%" stopColor="#35c4f3" />
+          </linearGradient>
+        </defs>
+        <circle cx="32" cy="32" r="26" className="ringTrack" />
+        <circle
+          cx="32" cy="32" r="26" className="ringFill"
+          strokeDasharray={`${c / 2} ${c}`}
+          transform="rotate(-90 32 32)"
+        />
+      </svg>
+      <strong>50%</strong>
+    </span>
+  );
+}
+
+function StepVisual() {
+  // A vesting schedule drawn the way it actually behaves: one straight
+  // line from lock to end, annotated like a ledger, not a bar chart.
+  return (
+    <figure className="scheduleChart">
+      <figcaption>
+        <span>One stream, 98 ADA over 30 days</span>
+        <span className="chartNote"><span className="liveDot" aria-hidden="true" />Linear, no cliff</span>
+      </figcaption>
+      <svg viewBox="0 0 560 210" role="img" aria-label="Vested amount rising in a straight line from 0 ADA on day 0 to 98 ADA on day 30">
+        <defs>
+          <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#35c4f3" stopOpacity="0.32" />
+            <stop offset="100%" stopColor="#2e7cf6" stopOpacity="0.02" />
+          </linearGradient>
+          <linearGradient id="chartStroke" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stopColor="#2e7cf6" />
+            <stop offset="100%" stopColor="#35c4f3" />
+          </linearGradient>
+        </defs>
+        {[0, 1, 2, 3].map((i) => (
+          <g key={i}>
+            <line x1="44" x2="540" y1={28 + i * 48} y2={28 + i * 48} className="gridLine" />
+            <text x="36" y={32 + i * 48} textAnchor="end" className="axisText">
+              {[98, 65, 33, 0][i]}
+            </text>
+          </g>
+        ))}
+        <polygon points="44,172 540,28 540,172" className="chartArea" fill="url(#chartFill)" />
+        <line x1="44" y1="172" x2="540" y2="28" className="chartLine" stroke="url(#chartStroke)" />
+        <circle cx="292" cy="100" r="9" className="chartPulse" />
+        <circle cx="292" cy="100" r="4" className="chartDot" />
+        <line x1="292" y1="100" x2="292" y2="172" className="chartGuide" />
+        <text x="300" y="86" className="chartLabel">Day 15, 49 ADA vested</text>
+        <text x="44" y="196" className="axisText">Day 0, locked</text>
+        <text x="540" y="196" textAnchor="end" className="axisText">Day 30, fully vested</text>
+      </svg>
+    </figure>
   );
 }
 
@@ -86,6 +194,7 @@ export default function App() {
       if (!rawAddress) {
         throw new Error("The wallet did not return an address.");
       }
+      haptic("success");
       setWallet({
         name: info.name,
         address: hexAddressToBech32(rawAddress, networkId),
@@ -99,6 +208,7 @@ export default function App() {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "The wallet refused the connection.";
+      haptic("error");
       setWalletError(
         `Could not connect to ${info.name}. ${message} Nothing was signed or sent.`,
       );
@@ -153,6 +263,7 @@ export default function App() {
   }, [connect]);
 
   const disconnect = () => {
+    haptic("tap");
     setWallet(null);
     setWalletError(null);
     setCopied(false);
@@ -167,9 +278,11 @@ export default function App() {
     if (!wallet) return;
     try {
       await navigator.clipboard.writeText(wallet.address);
+      haptic("success");
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
+      haptic("error");
       setCopied(false);
     }
   };
@@ -194,27 +307,44 @@ export default function App() {
 
       <main id="top">
         <section className="hero">
+          <DotRing />
           <div className="heroCopy">
-            <p className="eyebrow">Vested reward campaigns</p>
-            <h1>Rewards at the right pace.</h1>
+            <p className="eyebrow"><span className="liveDot" aria-hidden="true" />Vested reward campaigns</p>
+            <h1>Rewards at the right <span className="accentWord">pace.</span></h1>
             <p className="lede">
               Lock a reward budget once. Each person gets a stream that
               unlocks steadily over time, and they can claim what has
               unlocked whenever they like. Anything left unclaimed can be
               recovered after the recovery date.
             </p>
+            <div className="heroActions">
+              <a className="buttonPrimary heroCta" href="#create">Create a campaign</a>
+              <a className="buttonGhost heroCta" href="#dashboard">See a stream</a>
+              <a
+                className="proofChip"
+                href="https://preprod.cardanoscan.io/transaction/8ef9ba32d5ca17874d43dc2c5d352771a3bf0f4538474f1f2eaf6653ea80a838"
+                target="_blank" rel="noreferrer"
+              >
+                Proven on preprod, 98 ADA locked and claimed
+              </a>
+            </div>
+            <StepVisual />
             <div className="heroStats">
+              <div className="heroStatRing">
+                <ProgressRing />
+                <span>Day 15 of 30, half vested</span>
+              </div>
               <div>
                 <strong>2%</strong>
-                <span>fee on campaign rewards</span>
+                <span>Fee on campaign rewards</span>
               </div>
               <div>
                 <strong>Any time</strong>
-                <span>to claim what has unlocked</span>
+                <span>Claim what has unlocked</span>
               </div>
               <div>
                 <strong>No cliff</strong>
-                <span>unlocking is a straight line</span>
+                <span>Unlocking, straight line</span>
               </div>
             </div>
           </div>
@@ -277,7 +407,7 @@ export default function App() {
                       type="button"
                       className="walletButton"
                       disabled={connecting !== null}
-                      onClick={() => void connect(info)}
+                      onClick={() => { haptic("tap"); void connect(info); }}
                     >
                       {info.icon ? (
                         <img src={info.icon} alt="" width="22" height="22" />
@@ -293,7 +423,7 @@ export default function App() {
               </>
             )}
             {walletError && (
-              <p className="alert alertError" role="alert">
+              <p className="alert alertError feedback" role="alert" aria-live="assertive">
                 {walletError}
               </p>
             )}
@@ -307,6 +437,7 @@ export default function App() {
         <CreateCampaign wallet={wallet} wrongNetwork={wrongNetwork} />
 
         <section id="how" className="how">
+          <p className="eyebrow"><span>04</span> Mechanism</p>
           <h2>How it works</h2>
           <div className="steps">
             <article className="card step">
@@ -393,10 +524,12 @@ function Dashboard({
 
   const onClaim = () => {
     if (claimPending || claimDisabledReason) return;
+    haptic("tap");
     setClaimPending(true);
     setClaimMessage(null);
     window.setTimeout(() => {
       setClaimPending(false);
+      haptic("success");
       setClaimMessage(
         "Nothing was claimed. This dashboard is demo data, so there is no " +
           "real vesting UTxO behind it. Use the Claim or recover panel " +
@@ -409,7 +542,7 @@ function Dashboard({
     <section id="dashboard" className="section">
       <div className="sectionHead">
         <div>
-          <p className="eyebrow">Dashboard</p>
+          <p className="eyebrow"><span>01</span> Dashboard</p>
           <h2>Community rewards stream</h2>
         </div>
         <span className="badge badgeDemo">Demo data</span>
@@ -488,7 +621,7 @@ function Dashboard({
           <button
             type="button"
             className="linkButton"
-            onClick={() => setScrubMs(demo.now)}
+            onClick={() => { haptic("tap"); setScrubMs(demo.now); }}
           >
             Back to today
           </button>
@@ -503,7 +636,7 @@ function Dashboard({
           <button
             type="button"
             className="buttonPrimary"
-            disabled={claimPending || claimDisabledReason !== null}
+            disabled={claimPending || claimDisabledReason !== null} aria-busy={claimPending}
             onClick={onClaim}
           >
             {claimPending ? "Checking..." : `Claim ${formatAdaWithUnit(claimable)}`}
@@ -511,7 +644,7 @@ function Dashboard({
           {claimDisabledReason && <p className="muted">{claimDisabledReason}</p>}
         </div>
         {claimMessage && (
-          <p className="alert alertInfo" role="status">
+          <p className="alert alertSuccess feedback" role="status" aria-live="polite">
             {claimMessage}
           </p>
         )}
@@ -548,6 +681,7 @@ function ClaimRecover({
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [messageKind, setMessageKind] = useState<"success" | "error">("success");
 
   const totalLovelace = parseAdaToLovelace(total);
   const claimedLovelace = parseAdaToLovelace(alreadyClaimed);
@@ -608,6 +742,7 @@ function ClaimRecover({
     const found = validate();
     setErrors(found);
     setMessage(null);
+    if (found.length > 0) haptic("error"); else haptic("tap");
     if (
       found.length > 0 ||
       !wallet ||
@@ -633,6 +768,8 @@ function ClaimRecover({
       };
       if (mode === "claim") {
         const result = await tx.claimStream(input);
+        haptic("success");
+        setMessageKind("success");
         setMessage(
           `Claim submitted on preprod. Transaction ${result.txHash}. ` +
             `Claimed about ${formatAdaWithUnit(result.claimableLovelace)} of vested rewards. ` +
@@ -640,6 +777,8 @@ function ClaimRecover({
         );
       } else {
         const result = await tx.recoverStream(input);
+        haptic("success");
+        setMessageKind("success");
         setMessage(
           `Recovery submitted on preprod. Transaction ${result.txHash}. ` +
             `Recovered the remaining ${formatAdaWithUnit(result.remainingLovelace)}.`,
@@ -647,6 +786,8 @@ function ClaimRecover({
       }
     } catch (error) {
       const text = error instanceof Error ? error.message : "The transaction failed.";
+      haptic("error");
+      setMessageKind("error");
       setMessage(`Not submitted. ${text}`);
     } finally {
       setPending(false);
@@ -657,7 +798,7 @@ function ClaimRecover({
     <section id="claim" className="section">
       <div className="sectionHead">
         <div>
-          <p className="eyebrow">Real streams</p>
+          <p className="eyebrow"><span>02</span> Real streams</p>
           <h2>Claim or recover</h2>
         </div>
         <span className="badge badgeOk">Preprod, real transaction</span>
@@ -676,14 +817,14 @@ function ClaimRecover({
           <button
             type="button"
             className={mode === "claim" ? "buttonPrimary" : "buttonGhost"}
-            onClick={() => { setMode("claim"); setMessage(null); setErrors([]); }}
+            onClick={() => { haptic("tap"); setMode("claim"); setMessage(null); setErrors([]); }}
           >
             Claim as beneficiary
           </button>
           <button
             type="button"
             className={mode === "recover" ? "buttonPrimary" : "buttonGhost"}
-            onClick={() => { setMode("recover"); setMessage(null); setErrors([]); }}
+            onClick={() => { haptic("tap"); setMode("recover"); setMessage(null); setErrors([]); }}
           >
             Recover as locker
           </button>
@@ -787,7 +928,7 @@ function ClaimRecover({
           </p>
         )}
         {errors.length > 0 && (
-          <div className="alert alertError" role="alert">
+          <div className="alert alertError feedback" role="alert" aria-live="assertive">
             <p>Fix these first:</p>
             <ul>
               {errors.map((error, index) => (
@@ -799,7 +940,7 @@ function ClaimRecover({
         <button
           type="submit"
           className="buttonPrimary"
-          disabled={pending || disabledReason !== null}
+          disabled={pending || disabledReason !== null} aria-busy={pending}
         >
           {pending
             ? "Checking..."
@@ -809,7 +950,11 @@ function ClaimRecover({
         </button>
         {disabledReason && <p className="muted">{disabledReason}</p>}
         {message && (
-          <p className="alert alertInfo" role="status">
+          <p
+            className={`alert feedback ${messageKind === "success" ? "alertSuccess" : "alertError"}`}
+            role={messageKind === "success" ? "status" : "alert"}
+            aria-live={messageKind === "success" ? "polite" : "assertive"}
+          >
             {message}
           </p>
         )}
@@ -844,6 +989,7 @@ function CreateCampaign({
   const [errors, setErrors] = useState<string[]>([]);
   const [submitPending, setSubmitPending] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  const [submitKind, setSubmitKind] = useState<"success" | "error">("success");
 
   const people = useMemo(
     () =>
@@ -923,6 +1069,7 @@ function CreateCampaign({
     if (!wallet) found.push("Connect a preprod wallet to lock a campaign.");
     setErrors(found);
     setSubmitMessage(null);
+    if (found.length > 0) haptic("error"); else haptic("tap");
     if (found.length > 0 || !wallet || budgetLovelace === null) return;
     setSubmitPending(true);
     try {
@@ -936,6 +1083,8 @@ function CreateCampaign({
         endTime: Date.parse(end),
         recoveryTime: Date.parse(recovery),
       });
+      haptic("success");
+      setSubmitKind("success");
       setSubmitMessage(
         `Campaign locked on preprod. Transaction ${result.txHash}. ` +
           `Streams hold ${formatAdaWithUnit(result.distributable)} in total. ` +
@@ -945,6 +1094,8 @@ function CreateCampaign({
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "The transaction failed.";
+      haptic("error");
+      setSubmitKind("error");
       setSubmitMessage(`Not submitted. ${message}`);
     } finally {
       setSubmitPending(false);
@@ -955,7 +1106,7 @@ function CreateCampaign({
     <section id="create" className="section">
       <div className="sectionHead">
         <div>
-          <p className="eyebrow">For protocols</p>
+          <p className="eyebrow"><span>03</span> For protocols</p>
           <h2>Create a campaign</h2>
         </div>
       </div>
@@ -1046,7 +1197,7 @@ function CreateCampaign({
           </p>
 
           {errors.length > 0 && (
-            <div className="alert alertError" role="alert">
+            <div className="alert alertError feedback" role="alert" aria-live="assertive">
               <p>Fix these before locking:</p>
               <ul>
                 {errors.map((error, index) => (
@@ -1056,7 +1207,7 @@ function CreateCampaign({
             </div>
           )}
 
-          <button type="submit" className="buttonPrimary" disabled={submitPending}>
+          <button type="submit" className="buttonPrimary" disabled={submitPending} aria-busy={submitPending}>
             {submitPending ? "Checking..." : "Lock campaign"}
           </button>
           <p className="hint">
@@ -1065,7 +1216,11 @@ function CreateCampaign({
               : "Connect a preprod wallet above before locking for real."}
           </p>
           {submitMessage && (
-            <p className="alert alertInfo" role="status">
+            <p
+              className={`alert feedback ${submitKind === "success" ? "alertSuccess" : "alertError"}`}
+              role={submitKind === "success" ? "status" : "alert"}
+              aria-live={submitKind === "success" ? "polite" : "assertive"}
+            >
               {submitMessage}
             </p>
           )}
