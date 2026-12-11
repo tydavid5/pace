@@ -18,6 +18,11 @@ set -eu
 
 API_URL="http://localhost:8080/api/v1/"
 LOG=".yaci-devnet.log"
+# Keep Yaci's files under $HOME. The Java binary otherwise uses the passwd
+# home directory, which differs from $HOME in some containers and CI images,
+# so downloaded components and the wrapper PID file end up in two places.
+YACI_CLI_HOME="${YACI_CLI_HOME:-$HOME/.yaci-cli}"
+export YACI_CLI_HOME
 # Written by the npm `yaci-devkit` wrapper; a later `yaci-devkit` run kills the
 # PID it names.
 YACI_PIDFILE="$HOME/.yaci-cli/yaci-cli.pid"
@@ -109,15 +114,19 @@ trap 'teardown 130' INT
 trap 'teardown 143' TERM
 
 echo "Starting ephemeral Yaci devnet (logs: $LOG) ..."
+# Prefer the IPv4 stack. Yaci checks whether its ports are free by
+# connecting to localhost, and on machines where localhost resolves to an
+# IPv6 address that something answers on, every port looks taken and the
+# node never starts. The devnet is local only, so IPv4 is enough.
 # Start the devnet in its own process group (its PGID is its PID), so
 # stop_devnet can stop all of it at once. `setsid` does this on Linux; job
 # control does it elsewhere (macOS), but dash turns job control off when
 # there is no terminal, as in CI.
 if command -v setsid >/dev/null 2>&1; then
-  nohup setsid yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
+  nohup setsid yaci-devkit -Djava.net.preferIPv4Stack=true up --enable-yaci-store >"$LOG" 2>&1 &
 else
   set -m 2>/dev/null
-  nohup yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
+  nohup yaci-devkit -Djava.net.preferIPv4Stack=true up --enable-yaci-store >"$LOG" 2>&1 &
   set +m
 fi
 DEVNET_PID=$!

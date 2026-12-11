@@ -52,6 +52,51 @@ Prefer the Docker distribution? Download it and replace the last line of the
 `dev` recipe with the devkit directory's `./bin/devkit.sh start`. See the
 [DevKit docs](https://devkit.yaci.xyz/introduction) for both paths.
 
+On first run Yaci downloads its components (cardano-node, Yaci Store,
+Ogmios, Yano) from GitHub releases into `~/.yaci-cli`. Behind a proxy that
+only some tools honour, that download can fail with an SSL error even though
+the network is fine. Pre-download the same release archives with `curl`,
+which honours the usual proxy environment variables, into the paths Yaci
+expects, and the next run extracts and uses them:
+
+```bash
+mkdir -p ~/.yaci-cli/cardano-node ~/.yaci-cli/components/store \
+  ~/.yaci-cli/components/ogmios ~/.yaci-cli/components/yano
+curl -fL -o ~/.yaci-cli/cardano-node/cardano-node.tar.gz \
+  https://github.com/IntersectMBO/cardano-node/releases/download/11.0.1/cardano-node-11.0.1-linux-amd64.tar.gz
+curl -fL -o ~/.yaci-cli/components/store/yaci-store-n2c.zip \
+  https://github.com/bloxbean/yaci-store/releases/download/rel-native-2.0.7/yaci-store-2.0.7-linux-x64-n2c.zip
+curl -fL -o ~/.yaci-cli/components/store/yaci-store-all.zip \
+  https://github.com/bloxbean/yaci-store/releases/download/rel-native-2.0.7/yaci-store-2.0.7-linux-x64-all.zip
+curl -fL -o ~/.yaci-cli/components/ogmios/ogmios.zip \
+  https://github.com/CardanoSolutions/ogmios/releases/download/v7.0.0/ogmios-v7.0.0-x86_64-linux.zip
+curl -fL -o ~/.yaci-cli/components/yano/yano-native.zip \
+  https://github.com/bloxbean/yano/releases/download/v0.1.0-pre17/yano-native-0.1.0-pre17-linux-x64.zip
+```
+
+Those versions match Yaci DevKit 0.12.0. If you upgrade DevKit, use the
+versions in its `config/download.properties` instead. The test script also
+pins `YACI_CLI_HOME` to `$HOME/.yaci-cli` and prefers the IPv4 stack, so
+containers where `$HOME` differs from the passwd home, or where localhost
+resolves to an answering IPv6 address, still start the devnet. Yaci Store is
+a child process and needs the same IPv4 flag, with no config option to pass
+it, so on such a machine wrap its binaries once:
+
+```bash
+cd ~/.yaci-cli/components/store
+for n in yaci-store-n2c yaci-store-all; do
+  mv "$n" "$n.real"
+  printf '#!/bin/sh\nexec "$(dirname "$0")/%s.real" -Djava.net.preferIPv4Stack=true "$@"\n' "$n" > "$n"
+  chmod +x "$n"
+done
+```
+
+Without that, Store connects to the node and drops instantly, never syncs,
+and the integration test times out waiting for the indexer. A DevKit
+download with `--overwrite` restores the plain binaries, so redo the wrap
+after upgrading on an affected machine. On a normal machine none of this
+is needed, the first run downloads everything itself.
+
 ## Funding test wallets
 
 Inside the running devnet shell you can top up any address:
