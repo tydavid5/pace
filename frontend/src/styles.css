@@ -40,7 +40,7 @@ button, input, select, textarea { font: inherit; }
 .topbar {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; gap: 36px; height: 60px;
-  background: rgba(3, 11, 29, 0.92); backdrop-filter: blur(10px);
+  background: rgba(3, 11, 29, 0.92); 
   border-bottom: 1px solid var(--line);
 }
 .brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; font-weight: 650; letter-spacing: -0.02em; font-size: 17px; min-height: 44px; }
@@ -111,7 +111,7 @@ h3 { margin: 0 0 10px; font-size: 15px; font-weight: 650; letter-spacing: -0.01e
 .buttonRow { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0; align-items: center; }
 button { cursor: pointer; min-height: 40px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease; }
 button:disabled { cursor: not-allowed; opacity: 0.45; }
-button:not(:disabled):active { transform: scale(0.98); }
+button:not(:disabled):active { transform: none; filter: brightness(1.08); }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 button[aria-busy="true"] { opacity: 0.7; }
 .buttonPrimary { background: linear-gradient(135deg, var(--blue), #0033ad); color: #fff; border: 1px solid var(--blue); padding: 10px 18px; font-weight: 600; font-size: 14px; border-radius: 8px; }
@@ -258,7 +258,7 @@ body {
 .heroCopy > *:nth-child(5) { animation-delay: 0.26s; }
 .heroCopy > *:nth-child(6) { animation-delay: 0.34s; }
 .hero .walletCard { animation-delay: 0.22s; }
-@keyframes heroIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes heroIn { from { opacity: 0; } to { opacity: 1; } }
 .eyebrow { display: flex; align-items: center; gap: 9px; }
 .liveDot {
   width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); flex: none;
@@ -297,7 +297,7 @@ body {
   transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
 }
 .scheduleChart:hover {
-  transform: translateY(-2px); border-color: rgba(53, 196, 243, 0.45);
+  transform: none; border-color: rgba(53, 196, 243, 0.45);
   box-shadow: 0 36px 80px rgba(0, 8, 30, 0.6), 0 0 56px rgba(46, 124, 246, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 .chartNote { display: inline-flex; align-items: center; gap: 8px; }
@@ -351,3 +351,106 @@ body {
   .heroCta { flex: 1 1 auto; justify-content: center; }
 }
 html, body { overflow-x: clip; }
+
+/* AlwaysTrue hackathon page style, Pace colors kept.
+   Grotesk display type, mono labels, tight tracking, smooth
+   cubic-bezier reveals, marquee strip, sliding underlines. */
+:root {
+  --font-display: "Space Grotesk", Inter, ui-sans-system, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+body { font-family: Inter, ui-sans-system, system-ui, sans-serif; letter-spacing: -0.011em; }
+h1, h2, h3, .brand, .bigNumber strong, .heroStats strong, .summaryTotal dd {
+  font-family: var(--font-display);
+}
+h1 { letter-spacing: -0.045em; line-height: 1.02; font-weight: 600; }
+h2 { letter-spacing: -0.035em; font-weight: 600; }
+h3 { letter-spacing: -0.02em; }
+.eyebrow, .metaLabel, .stepNumber, .networkPill, .badge, .axisText {
+  font-family: var(--font-mono);
+}
+.eyebrow { font-size: 11px; letter-spacing: 0.16em; font-weight: 500; }
+.metaLabel { font-size: 10.5px; letter-spacing: 0.14em; font-weight: 500; }
+.nav a {
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.04em;
+  text-transform: uppercase; position: relative;
+}
+.nav a::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 8px; height: 1px;
+  background: var(--cyan); transform: scaleX(0); transform-origin: right;
+  transition: transform 0.45s var(--ease-out);
+}
+.nav a:hover::after { transform: scaleX(1); transform-origin: left; }
+.mono, .address, textarea { font-family: var(--font-mono); }
+.buttonPrimary, .buttonGhost, .walletButton, .proofChip {
+  font-family: var(--font-display); letter-spacing: -0.01em;
+}
+.heroCta::after {
+  content: "\2192"; margin-left: 8px; transition: transform 0.35s var(--ease-out);
+}
+.heroCta:hover::after { transform: translateX(4px); }
+
+/* Marquee strip, mono uppercase, pause on hover */
+.marquee {
+  overflow: hidden; border-bottom: 1px solid var(--line);
+  padding: 14px 0; mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+.marqueeTrack { display: flex; width: max-content; animation: marqueeMove 30s linear infinite; }
+.marquee:hover .marqueeTrack { animation-play-state: paused; }
+.marqueeSet { display: inline-flex; }
+.marqueeItem {
+  display: inline-flex; align-items: center; gap: 28px; padding-right: 28px;
+  font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.16em;
+  text-transform: uppercase; color: var(--muted); white-space: nowrap;
+}
+.marqueeItem i {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); flex: none;
+  box-shadow: 0 0 8px rgba(53, 196, 243, 0.7);
+}
+@keyframes marqueeMove { to { transform: translateX(-50%); } }
+
+/* Scroll reveal: gentle fade only. No blur, skew or scale, so text,
+   chart labels and buttons never look bent mid-animation. */
+.reveal {
+  opacity: 0; transform: none;
+  transition: opacity 0.5s var(--ease-out);
+}
+.reveal.in { opacity: 1; transform: none; }
+.step.reveal:nth-child(2) { transition-delay: 0.08s; }
+.step.reveal:nth-child(3) { transition-delay: 0.16s; }
+.step { transition: opacity 0.5s var(--ease-out), transform 0.5s var(--ease-out), background 0.3s ease; }
+.step.in:hover { transform: none; }
+.stepNumber { transition: color 0.3s ease, transform 0.45s var(--ease-out); display: inline-block; }
+.step:hover .stepNumber { color: var(--ink); transform: translateY(-2px); }
+
+/* Chart line draws itself, cards lift on the same easing */
+.chartLine { stroke-dasharray: 640; stroke-dashoffset: 640; animation: chartDraw 1.8s var(--ease-out) 0.35s forwards; }
+@keyframes chartDraw { to { stroke-dashoffset: 0; } }
+.card, .scheduleChart, .heroStats > div, .proofChip, .heroCta {
+  transition-timing-function: var(--ease-out);
+}
+button { transition: background 0.25s var(--ease-out), border-color 0.25s var(--ease-out), color 0.25s var(--ease-out), transform 0.18s var(--ease-out), box-shadow 0.25s var(--ease-out); }
+input, select, textarea { transition: border-color 0.25s var(--ease-out), box-shadow 0.25s var(--ease-out), background 0.25s var(--ease-out); }
+.progressFill { transition: width 0.45s var(--ease-out); }
+.heroCopy > *, .hero .walletCard { animation-duration: 0.55s; animation-timing-function: var(--ease-out); }
+@keyframes heroIn { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .marqueeTrack, .chartLine, .heroCopy > *, .hero .walletCard { animation: none; }
+  .chartLine { stroke-dashoffset: 0; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+}
+.topbar { gap: 24px; }
+.nav { gap: 20px; }
+.nav a { font-size: 11px; letter-spacing: 0.03em; }
+.networkPill { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.03em; }
+
+/* Bent-element guard: interactive and chart text stay identity always */
+.chartLabel, .axisText, .buttonRow button { transform: none; }
+
+/* Desktop and phone desktop-site guard: no transform on reveal, chart, buttons */
+@media (min-width: 521px) {
+  .reveal, .reveal.in, .heroCopy > *, .hero .walletCard, .scheduleChart, .chartLabel, .axisText, .buttonRow button { transform: none !important; filter: none !important; }
+}
