@@ -2,14 +2,14 @@
 
 Rewards at the right pace.
 
-Protocols pay rewards in one lump, users sell at once, and the price
-crashes. Pace fixes that. A protocol locks campaign rewards once, each
+Protocols pay rewards in one lump, then users sell all at once, and the price
+crashes. Pace is solving that problem. A protocol locks campaign rewards once, each
 person gets a vesting stream, and rewards unlock steadily over time.
 People claim what has unlocked whenever they like. Anything left
 unclaimed after the recovery date can go back to the protocol.
 
 Built for the Cardano DevX Hackathon, Dec 10 to 13, 2026. Team: Taiwo
-John (5).
+John.
 
 Live web app, against Cardano preprod:
 https://pace-brown-two.vercel.app
@@ -18,7 +18,7 @@ Pitch video: https://youtu.be/Amu_1aCA2EM
 
 ## How it works
 
-1. A protocol sets a budget, beneficiary addresses, and three dates:
+1. The protocol sets a budget, beneficiary addresses, and three dates:
    start, end, and recovery.
 2. Pace charges a 2 percent fee. The rest splits equally across
    beneficiaries. On preprod the fee is shown in the split and stays
