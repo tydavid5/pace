@@ -262,6 +262,23 @@ export default function App() {
     };
   }, [connect]);
 
+  useEffect(() => {
+    const els = document.querySelectorAll(".section, .how, .footer, .step");
+    els.forEach((el) => el.classList.add("reveal"));
+    if (!("IntersectionObserver" in window)) {
+      els.forEach((el) => el.classList.add("in"));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => {
+        if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+      }),
+      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
   const disconnect = () => {
     haptic("tap");
     setWallet(null);
@@ -429,6 +446,18 @@ export default function App() {
             )}
           </aside>
         </section>
+
+        <div className="marquee" aria-hidden="true">
+          <div className="marqueeTrack">
+            {[0, 1].map((copy) => (
+              <span key={copy} className="marqueeSet">
+                {["Lock once", "Unlock steadily", "Claim any time", "Recover unclaimed", "ContractsLibrary vesting", "Cardano preprod"].map((item) => (
+                  <span key={item} className="marqueeItem">{item}<i /></span>
+                ))}
+              </span>
+            ))}
+          </div>
+        </div>
 
         <Dashboard wallet={wallet} wrongNetwork={wrongNetwork} />
 
