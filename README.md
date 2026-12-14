@@ -75,7 +75,7 @@ claimed minus the 0.264498 test ADA network fee:
 The web app is dark Cardano blue with framed panels, a vesting
 schedule chart, ledger style amounts, haptic feedback on clicks,
 errors, and success, and a responsive layout tested from 1280px
-down to 320px. It has three parts. A dashboard labelled demo data, with a
+down to 320px. It has four parts. A dashboard labelled demo data, with a
 slider to preview unlocking. A create campaign form that locks real
 streams on preprod. A claim or recover panel for real streams: enter
 the vesting transaction hash and output index, both addresses, the
@@ -83,6 +83,12 @@ original total, already claimed, and the dates as locked. It checks
 the output sits at the vesting script and still holds total minus
 already claimed, then builds the claim or recovery transaction for
 your wallet to sign. Lock, claim, and recovery are all proven on preprod.
+A campaign insights panel: save streams from a locked campaign in your
+browser and Pace totals what has vested, what is claimable today, and
+which recovery dates are close, with claimable and recovery alerts, CSV,
+report, calendar and backup exports, one click prefill into the claim
+panel, and a getting started checklist. Insight figures come from what
+you saved, not a chain read, and nothing there moves funds.
 
 Recovery proof, Dec 11, 2026. A 20 test ADA campaign, 0.4 test ADA
 fee shown not collected, 19.6 test ADA locked in one stream. Start

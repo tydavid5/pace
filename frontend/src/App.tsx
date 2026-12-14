@@ -6,6 +6,7 @@ import {
   parseAdaToLovelace,
   vestedQuantity,
 } from "./vesting";
+import Insights from "./Insights";
 import {
   hexAddressToBech32,
   isValidTestnetAddress,
@@ -317,6 +318,7 @@ export default function App() {
           <a href="#dashboard">Dashboard</a>
           <a href="#claim">Claim or recover</a>
           <a href="#create">Create campaign</a>
+          <a href="#insights">Insights</a>
           <a href="#how">How it works</a>
         </nav>
         <span className="networkPill">Cardano preprod</span>
@@ -465,8 +467,10 @@ export default function App() {
 
         <CreateCampaign wallet={wallet} wrongNetwork={wrongNetwork} />
 
+        <Insights />
+
         <section id="how" className="how">
-          <p className="eyebrow"><span>04</span> Mechanism</p>
+          <p className="eyebrow"><span>05</span> Mechanism</p>
           <h2>How it works</h2>
           <div className="steps">
             <article className="card step">
@@ -711,6 +715,22 @@ function ClaimRecover({
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [messageKind, setMessageKind] = useState<"success" | "error">("success");
+  const [lastTxHash, setLastTxHash] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onPrefill = (event: Event) => {
+      const d = (event as CustomEvent<Record<string, string>>).detail;
+      if (!d) return;
+      setTxHash(d.txHash ?? ""); setOutputIndex(d.outputIndex ?? "0");
+      setTotal(d.total ?? ""); setAlreadyClaimed(d.alreadyClaimed ?? "0");
+      if (d.start) setStart(d.start);
+      if (d.end) setEnd(d.end);
+      if (d.recovery) setRecovery(d.recovery);
+      setErrors([]); setMessage(null);
+    };
+    window.addEventListener("pace:prefill-stream", onPrefill);
+    return () => window.removeEventListener("pace:prefill-stream", onPrefill);
+  }, []);
 
   const totalLovelace = parseAdaToLovelace(total);
   const claimedLovelace = parseAdaToLovelace(alreadyClaimed);
@@ -797,6 +817,7 @@ function ClaimRecover({
       };
       if (mode === "claim") {
         const result = await tx.claimStream(input);
+        setLastTxHash(result.txHash);
         haptic("success");
         setMessageKind("success");
         setMessage(
@@ -806,6 +827,7 @@ function ClaimRecover({
         );
       } else {
         const result = await tx.recoverStream(input);
+        setLastTxHash(result.txHash);
         haptic("success");
         setMessageKind("success");
         setMessage(
@@ -985,6 +1007,9 @@ function ClaimRecover({
             aria-live={messageKind === "success" ? "polite" : "assertive"}
           >
             {message}
+            {lastTxHash && messageKind === "success" && (
+              <>{" "}<a href={`https://preprod.cardanoscan.io/transaction/${lastTxHash}`} target="_blank" rel="noreferrer">View on Cardanoscan</a></>
+            )}
           </p>
         )}
       </form>

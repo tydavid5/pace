@@ -454,3 +454,26 @@ input, select, textarea { transition: border-color 0.25s var(--ease-out), box-sh
 @media (min-width: 521px) {
   .reveal, .reveal.in, .heroCopy > *, .hero .walletCard, .scheduleChart, .chartLabel, .axisText, .buttonRow button { transform: none !important; filter: none !important; }
 }
+
+/* Campaign insights: analytics, alerts, export, onboarding */
+.insightStats { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); margin-bottom: 24px; overflow: hidden; }
+.insightStats > div { padding: 16px 18px; border-left: 1px solid var(--line); min-width: 0; }
+.insightStats > div:first-child { border-left: 0; }
+.insightStats strong { font-size: 17px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.insightGrid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+.insightSide { display: grid; gap: 24px; min-width: 0; }
+.streamRow { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.streamRow:last-child { border-bottom: 0; padding-bottom: 0; }
+.streamRowHead { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.alertText { color: var(--danger); }
+.checkRow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; cursor: pointer; }
+.checkRow:last-child { border-bottom: 0; }
+.checkRow input { width: 18px; height: 18px; min-height: 18px; flex: none; accent-color: var(--blue); }
+.checkRow span { flex: 1; }
+.checkRow a { color: var(--cyan); font-weight: 600; text-decoration: none; }
+@media (max-width: 960px) {
+  .insightGrid { grid-template-columns: 1fr; }
+  .insightStats { grid-template-columns: repeat(3, 1fr); }
+  .insightStats > div { border-top: 1px solid var(--line); }
+}
+@media (max-width: 520px) { .insightStats { grid-template-columns: 1fr 1fr; } }
