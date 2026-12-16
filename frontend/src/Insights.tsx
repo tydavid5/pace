@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  campaignAnalytics, evaluateAlertRule, parseStreams, serializeStreams,
+  campaignAnalytics, evaluateAlertRule, parseImportedStreams, parseStreams,
+  planStreamImport, serializeStreams,
   streamsToCsv, streamsToIcs, streamsToMarkdown, type SavedStream,
 } from "./insights";
 import { formatAdaWithUnit, parseAdaToLovelace } from "./vesting";
@@ -59,6 +60,7 @@ export default function Insights() {
   const [recovery, setRecovery] = useState(() => toLocalInputValue(Date.now() + 37 * DAY_MS));
   const [threshold, setThreshold] = useState("100");
   const [recoveryDays, setRecoveryDays] = useState("7");
+  const [pendingImport, setPendingImport] = useState<{ streams: SavedStream[]; fileName: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string[]>(() => {
@@ -100,16 +102,38 @@ export default function Insights() {
     setMessage("Stream saved in this browser. Analytics, alerts and exports now include it.");
   };
 
+  // Importing only stages the backup. Nothing is saved, and nothing is
+  // replaced, until the person picks merge or replace below. Cancelling
+  // leaves the saved streams exactly as they were.
   const importFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const imported = parseStreams(await file.text());
-      setStreams(imported);
-      setError(null);
-      setMessage(`Imported ${imported.length} saved stream${imported.length === 1 ? "" : "s"}.`);
+      const imported = parseImportedStreams(await file.text());
+      setPendingImport({ streams: imported, fileName: file.name });
+      setError(null); setMessage(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "That file could not be imported.");
+      setPendingImport(null);
+      setError(e instanceof Error ? e.message : "That file could not be imported. Your saved streams were not changed.");
     }
+  };
+
+  const confirmImport = (mode: "merge" | "replace") => {
+    if (!pendingImport) return;
+    const plan = planStreamImport(streams, pendingImport.streams);
+    setStreams(mode === "merge" ? plan.merge : plan.replace);
+    setPendingImport(null);
+    setError(null);
+    const skipped = plan.duplicateCount > 0
+      ? ` ${plan.duplicateCount} duplicate${plan.duplicateCount === 1 ? " was" : "s were"} skipped.`
+      : "";
+    setMessage(mode === "merge"
+      ? `Merged the backup. ${plan.addedCount} new stream${plan.addedCount === 1 ? "" : "s"} added, your saved streams kept.${skipped}`
+      : `Replaced your saved streams with the ${plan.replace.length} from the backup.${skipped}`);
+  };
+
+  const cancelImport = () => {
+    setPendingImport(null);
+    setMessage("Import cancelled. Your saved streams were not changed.");
   };
 
   const useInClaimPanel = (s: SavedStream) => {
@@ -244,7 +268,29 @@ export default function Insights() {
             </div>
             <label htmlFor="importStreams">Import a Pace backup</label>
             <input id="importStreams" type="file" accept="application/json"
-              onChange={(e) => void importFile(e.target.files?.[0])} />
+              onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} />
+            {pendingImport && (
+              <div className="alert alertWarn feedback" role="alertdialog" aria-label="Confirm import">
+                <p>
+                  {pendingImport.fileName} has {pendingImport.streams.length} saved
+                  stream{pendingImport.streams.length === 1 ? "" : "s"}. You currently
+                  have {streams.filter((s) => !s.demo).length} saved. Nothing has
+                  changed yet. Merge keeps yours and adds the new ones, skipping
+                  duplicates. Replace removes yours and uses only the backup.
+                </p>
+                <div className="buttonRow">
+                  <button type="button" className="buttonPrimary" onClick={() => confirmImport("merge")}>
+                    Merge, keep mine
+                  </button>
+                  <button type="button" className="buttonGhost" onClick={() => confirmImport("replace")}>
+                    Replace all
+                  </button>
+                  <button type="button" className="linkButton" onClick={cancelImport}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="card">

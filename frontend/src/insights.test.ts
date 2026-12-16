@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  analyzeStream, campaignAnalytics, evaluateAlertRule, parseStreams,
-  serializeStreams, streamsToCsv, streamsToIcs, streamsToMarkdown,
+  analyzeStream, campaignAnalytics, evaluateAlertRule, parseImportedStreams,
+  parseStreams, planStreamImport, serializeStreams, streamsToCsv,
+  streamsToIcs, streamsToMarkdown,
   type SavedStream,
 } from "./insights";
 
@@ -46,6 +47,31 @@ describe("insights", () => {
     expect(parseStreams(serializeStreams([stream()]))[0].totalLovelace).toBe(98_000_000n);
     expect(() => parseStreams("{}")).toThrow();
     expect(() => parseStreams(JSON.stringify([{ label: "x", totalLovelace: "5", claimedLovelace: "9", startMs: 1, endMs: 2, recoveryMs: 3 }]))).toThrow();
+  });
+  it("rejects empty and malformed backups without touching saved streams", () => {
+    expect(() => parseImportedStreams("[]")).toThrow("no saved streams");
+    expect(() => parseImportedStreams("not json")).toThrow("not valid JSON");
+    expect(() => parseImportedStreams("[null]")).toThrow("not a saved stream");
+    const mixed = JSON.stringify([
+      JSON.parse(serializeStreams([stream()]))[0],
+      { label: "bad", totalLovelace: "lots", claimedLovelace: "0", startMs: 1, endMs: 2, recoveryMs: 3 },
+    ]);
+    expect(() => parseImportedStreams(mixed)).toThrow("Stream 2 has invalid amounts");
+    // The stored list may still be empty, that round trip stays valid.
+    expect(parseStreams("[]")).toEqual([]);
+  });
+  it("plans merge and replace, skipping duplicates", () => {
+    const existing = [stream(), stream({ id: "demo-cohort", demo: true })];
+    const imported = [stream(), stream({ id: "s2", label: "Two" }), stream({ id: "s2", label: "Two again" })];
+    const plan = planStreamImport(existing, imported);
+    expect(plan.merge.map((s) => s.id)).toEqual(["s1", "s2"]);
+    expect(plan.replace.map((s) => s.id)).toEqual(["s1", "s2"]);
+    expect(plan.addedCount).toBe(1);
+    expect(plan.duplicateCount).toBe(2);
+    const fresh = planStreamImport([stream({ id: "demo-cohort", demo: true })], [stream({ id: "s9" })]);
+    expect(fresh.merge.map((s) => s.id)).toEqual(["s9"]);
+    expect(fresh.addedCount).toBe(1);
+    expect(fresh.duplicateCount).toBe(0);
   });
   it("handles claimed out and not started", () => {
     expect(analyzeStream(stream({ claimedLovelace: 98_000_000n }), NOW).status).toBe("claimed-out");

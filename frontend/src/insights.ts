@@ -203,12 +203,24 @@ export function serializeStreams(streams: SavedStream[]): string {
 }
 
 export function parseStreams(json: string): SavedStream[] {
-  const raw: unknown = JSON.parse(json);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    throw new Error("That file is not valid JSON, so nothing was imported.");
+  }
   if (!Array.isArray(raw)) throw new Error("Expected a JSON list of saved streams.");
   return raw.map((item, index) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item))
+      throw new Error(`Stream ${index + 1} is not a saved stream, so nothing was imported.`);
     const s = item as Record<string, unknown>;
-    const total = BigInt(String(s.totalLovelace ?? ""));
-    const claimed = BigInt(String(s.claimedLovelace ?? "0"));
+    let total: bigint, claimed: bigint;
+    try {
+      total = BigInt(String(s.totalLovelace ?? ""));
+      claimed = BigInt(String(s.claimedLovelace ?? "0"));
+    } catch {
+      throw new Error(`Stream ${index + 1} has invalid amounts, so nothing was imported.`);
+    }
     const startMs = Number(s.startMs), endMs = Number(s.endMs), recoveryMs = Number(s.recoveryMs);
     if (typeof s.label !== "string" || !s.label.trim()) throw new Error(`Stream ${index + 1} needs a label.`);
     if (total <= 0n || claimed < 0n || claimed > total) throw new Error(`Stream ${index + 1} has invalid amounts.`);
@@ -225,4 +237,42 @@ export function parseStreams(json: string): SavedStream[] {
       demo: s.demo === true,
     };
   });
+}
+
+// Importing a backup must never silently replace what is already saved.
+// parseImportedStreams validates the whole file before anything changes,
+// so one bad item rejects the import and leaves saved streams untouched.
+// An empty backup is rejected too, since importing it used to wipe the
+// list. planStreamImport then works out both choices up front, merge and
+// replace, and the caller only applies one after the person confirms.
+export function parseImportedStreams(json: string): SavedStream[] {
+  const imported = parseStreams(json);
+  if (imported.length === 0)
+    throw new Error("That backup has no saved streams in it, so nothing was changed.");
+  return imported;
+}
+
+export type ImportPlan = {
+  merge: SavedStream[];
+  replace: SavedStream[];
+  addedCount: number;
+  duplicateCount: number;
+};
+
+export function planStreamImport(existing: SavedStream[], imported: SavedStream[]): ImportPlan {
+  const seen = new Set<string>();
+  const deduped = imported.filter((s) => {
+    if (seen.has(s.id)) return false;
+    seen.add(s.id);
+    return true;
+  });
+  const saved = existing.filter((s) => !s.demo);
+  const savedIds = new Set(saved.map((s) => s.id));
+  const fresh = deduped.filter((s) => !savedIds.has(s.id));
+  return {
+    merge: [...saved, ...fresh],
+    replace: deduped,
+    addedCount: fresh.length,
+    duplicateCount: imported.length - fresh.length,
+  };
 }
